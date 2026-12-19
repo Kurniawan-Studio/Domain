@@ -5,6 +5,7 @@ import {
   findSuggestions,
   indentAfterEnter,
   languageForPath,
+  listSnippets,
   readToken,
   type TokenAtCaret,
 } from '../src/features/editor/snippets';
@@ -63,9 +64,34 @@ describe('picking suggestions', () => {
   });
 
   it('keeps each language in its own lane', () => {
-    expect(findSuggestions('css', 'lo')).toEqual([]);
     expect(findSuggestions('js', 'lo').map((snippet) => snippet.trigger)).toContain('log');
+    expect(findSuggestions('css', 'lo').map((snippet) => snippet.trigger)).toContain('lowercase');
     expect(findSuggestions('css', 'bo').map((snippet) => snippet.trigger)).toContain('border');
+    expect(findSuggestions('css', 'log')).toEqual([]);
+  });
+
+  it('ships a complete list for every language', () => {
+    expect(listSnippets('html').length).toBeGreaterThanOrEqual(45);
+    expect(listSnippets('css').length).toBeGreaterThanOrEqual(100);
+    expect(listSnippets('js').length).toBeGreaterThanOrEqual(120);
+  });
+
+  it('never repeats a trigger inside one language', () => {
+    for (const language of ['html', 'css', 'js'] as const) {
+      const triggers = listSnippets(language).map((snippet) => snippet.trigger);
+      expect(new Set(triggers).size).toBe(triggers.length);
+    }
+  });
+
+  it('keeps every shortcut usable', () => {
+    for (const language of ['html', 'css', 'js'] as const) {
+      for (const snippet of listSnippets(language)) {
+        expect(snippet.trigger.length).toBeGreaterThan(0);
+        expect(snippet.label.length).toBeGreaterThan(0);
+        expect(snippet.body.length).toBeGreaterThan(0);
+        expect(snippet.detail.length).toBeGreaterThan(0);
+      }
+    }
   });
 });
 

@@ -31,6 +31,7 @@ const MIRRORED_PROPERTIES = [
   'padding-right',
   'padding-bottom',
   'padding-left',
+  'white-space',
   'tab-size',
 ] as const;
 
@@ -48,11 +49,15 @@ export function measureCaret(
   const computed = getComputedStyle(textarea);
 
   mirror.style.width = `${width}px`;
-  for (const property of MIRRORED_PROPERTIES) {
-    mirror.style.setProperty(property, computed.getPropertyValue(property));
-  }
+  // Fallbacks first, then whatever the textarea actually computes.
   mirror.style.whiteSpace = 'pre';
   mirror.style.overflow = 'hidden';
+  for (const property of MIRRORED_PROPERTIES) {
+    const value = computed.getPropertyValue(property);
+    if (value) {
+      mirror.style.setProperty(property, value);
+    }
+  }
 
   const position = Math.max(0, Math.min(caret, textarea.value.length));
 

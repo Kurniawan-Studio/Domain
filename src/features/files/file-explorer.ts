@@ -4,6 +4,7 @@ import { compareProjectPaths, getFileExtension } from '../../core/path-utils';
 import type { BackendStatus } from '../../services/backend-client';
 import { mountCodeEditor } from '../editor/code-editor';
 import { mountPreview } from '../preview/preview-controller';
+import { mountSettings } from '../settings/settings';
 
 interface FileExplorerOptions {
   root: HTMLElement;
@@ -77,6 +78,7 @@ export function mountFileExplorer({
 
   const editor = mountCodeEditor({ section: elements.codePanel, store });
   const preview = mountPreview({ section: elements.previewPanel, store });
+  const settings = mountSettings({ root });
 
   const sync = (): void => {
     render(store.getState(), elements, getStorageKind, activeView, listSignature, (next) => {
@@ -214,6 +216,7 @@ export function mountFileExplorer({
       unsubscribe();
       editor.destroy();
       preview.destroy();
+      settings.destroy();
       root.removeEventListener('click', handleDialogClose);
     },
   };
@@ -554,6 +557,13 @@ function createShellMarkup(): string {
           <span class="backend-status" data-backend-status data-state="checking">Checking</span>
           <span class="status-badge" data-status-badge data-state="loading">Loading</span>
           <span class="save-state" data-save-state data-state="saved"></span>
+          <button
+            class="icon-button"
+            type="button"
+            data-settings
+            aria-label="Pengaturan"
+            title="Pengaturan"
+          >⚙</button>
         </div>
       </header>
 
@@ -656,6 +666,10 @@ function createShellMarkup(): string {
           </section>
 
           <section class="code-panel" data-code-panel hidden>
+            <div class="editor-pathbar">
+              <span class="editor-path" data-editor-path>—</span>
+              <span class="editor-lang" data-editor-lang></span>
+            </div>
             <textarea
               data-code-input
               aria-label="File contents"
@@ -740,6 +754,56 @@ function createShellMarkup(): string {
       <div class="dialog-actions">
         <button class="button button--quiet" type="button" data-close-dialog>Cancel</button>
         <button class="button button--danger" type="button" data-delete-submit>Delete file</button>
+      </div>
+    </dialog>
+
+    <dialog data-settings-dialog>
+      <div class="dialog-heading">
+        <h2>Pengaturan</h2>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Tutup">×</button>
+      </div>
+
+      <div class="settings-body">
+        <section class="settings-group">
+          <h3>Tampilan</h3>
+          <div class="segmented segmented--wide" role="group" aria-label="Tema" data-theme-group>
+            <button type="button" data-theme-choice="light" data-active="false">Terang</button>
+            <button type="button" data-theme-choice="dark" data-active="false">Gelap</button>
+            <button type="button" data-theme-choice="system" data-active="true">Otomatis</button>
+          </div>
+          <p class="field-hint">Gelap = mode malam bergaya terminal.</p>
+        </section>
+
+        <section class="settings-group">
+          <h3>Editor</h3>
+          <span class="settings-label">Ukuran font</span>
+          <div class="segmented segmented--wide" role="group" aria-label="Ukuran font" data-size-group>
+            <button type="button" data-size="12" data-active="false">12</button>
+            <button type="button" data-size="13" data-active="true">13</button>
+            <button type="button" data-size="14" data-active="false">14</button>
+            <button type="button" data-size="15" data-active="false">15</button>
+            <button type="button" data-size="16" data-active="false">16</button>
+          </div>
+          <label class="settings-toggle">
+            <input type="checkbox" data-word-wrap />
+            <span>Bungkus baris panjang</span>
+          </label>
+        </section>
+
+        <section class="settings-group">
+          <h3>Daftar shortcut</h3>
+          <div class="segmented segmented--wide" role="group" aria-label="Bahasa" data-language-group>
+            <button type="button" data-language="html" data-active="true">HTML</button>
+            <button type="button" data-language="css" data-active="false">CSS</button>
+            <button type="button" data-language="js" data-active="false">JS</button>
+          </div>
+          <div class="shortcut-list" data-shortcut-list></div>
+        </section>
+      </div>
+
+      <div class="dialog-actions">
+        <button class="button button--quiet" type="button" data-reset-settings>Reset</button>
+        <button class="button button--primary" type="button" data-close-dialog>Tutup</button>
       </div>
     </dialog>
   `;

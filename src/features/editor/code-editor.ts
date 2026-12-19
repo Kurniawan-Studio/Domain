@@ -7,6 +7,7 @@ import {
 import { getFileExtension } from '../../core/path-utils';
 import type { ProjectStore } from '../../core/project-store';
 import { requireElement, setText } from '../../ui/dom';
+import { getSettings, subscribeSettings } from '../settings/settings';
 import { mountSuggestionPopup, type SuggestAnchor } from './suggestion-popup';
 import {
   expandSnippet,
@@ -58,6 +59,14 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
   const textarea = requireElement<HTMLTextAreaElement>(section, 'textarea[data-code-input]');
   const statusLine = requireElement<HTMLElement>(section, '[data-editor-status]');
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
+  const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
+  const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
+
+  const LANGUAGE_LABELS: Record<SnippetLanguage, string> = {
+    html: 'HTML',
+    css: 'CSS',
+    js: 'JS',
+  };
 
   let activeFileId: string | null = null;
   let activeLanguage: SnippetLanguage | null = null;
@@ -145,6 +154,13 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
 
   function currentFileId(): string | null {
     return store.getState().selectedFileId;
+  }
+
+  /** Keeps the path bar in step with the open file. */
+  function paintPath(path: string | null, language: SnippetLanguage | null): void {
+    setText(pathLine, path ?? 'no file open');
+    setText(langBadge, language ? LANGUAGE_LABELS[language] : '');
+    langBadge.hidden = !language;
   }
 
   function buildAnchor(): SuggestAnchor | null {
@@ -303,6 +319,14 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     }
   };
 
+  function syncWrap(wordWrap: boolean): void {
+    textarea.wrap = wordWrap ? 'soft' : 'off';
+    textarea.dataset.wrap = wordWrap ? 'on' : 'off';
+  }
+
+  syncWrap(getSettings().wordWrap);
+  const unsubscribeSettings = subscribeSettings((settings) => syncWrap(settings.wordWrap));
+
   textarea.addEventListener('input', handleInput);
   textarea.addEventListener('keydown', handleKeydown);
   document.addEventListener('selectionchange', handleSelectionChange);
@@ -324,6 +348,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       textarea.value = '';
       textarea.disabled = true;
       paintCount();
+      paintPath(null, null);
       return;
     }
 
@@ -347,6 +372,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       textarea.value = file.content;
       textarea.dataset.lang = getFileExtension(file.path).slice(1) || 'text';
       paintCount();
+      paintPath(file.path, activeLanguage);
       return;
     }
 
@@ -369,6 +395,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     },
     destroy(): void {
       unsubscribe();
+      unsubscribeSettings();
       autosave.dispose();
       popup.destroy();
       textarea.removeEventListener('input', handleInput);

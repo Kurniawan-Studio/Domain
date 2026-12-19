@@ -1,6 +1,6 @@
 :root {
-  color: #17241c;
-  background: #f5faf6;
+  color: var(--text);
+  background: var(--app-bg);
   font-family:
     Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
@@ -16,7 +16,9 @@
   --primary: #16834b;
   --primary-hover: #106b3d;
   --primary-soft: #e8f7ee;
+  --primary-text: #106b3d;
   --danger: #c23b48;
+  --danger-strong: #a92f3b;
   --danger-soft: #fff0f1;
   --success: #16834b;
   --success-soft: #e8f7ee;
@@ -24,6 +26,101 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --header-height: 62px;
+  /* Surfaces that used to be hard-coded, so themes can swap them. */
+  --app-bg: #f5faf6;
+  --header-bg: rgb(255 255 255 / 94%);
+  --focus-ring: rgb(22 131 75 / 20%);
+  --panel-shadow: rgb(25 35 55 / 5%);
+  --card-shadow: rgb(25 35 55 / 10%);
+  --popup-shadow: rgb(20 40 30 / 18%);
+  --dialog-shadow: rgb(20 28 44 / 22%);
+  --backdrop: rgb(20 28 44 / 42%);
+  --banner-border: #f0cbd0;
+  --banner-text: #8e2833;
+  --ready-border: #cfe8dc;
+  --error-border: #f1cfd3;
+  --editor-text: #283248;
+  --editor-bg: #fbfcfd;
+  --editor-caret: #16834b;
+  --editor-font-size: 13px;
+  --file-icon-text: #6b7280;
+  --file-icon-bg: #eef0f4;
+  --file-icon-html-text: #11633a;
+  --file-icon-html-bg: #e8f7ee;
+  --file-icon-css-text: #08735a;
+  --file-icon-css-bg: #e4f6f1;
+  --file-icon-js-text: #55720f;
+  --file-icon-js-bg: #f0f7df;
+  --badge-text: #11633a;
+  --badge-bg: #e8f7ee;
+}
+
+/*
+ * Night mode.
+ *
+ * The dark palette is deliberately terminal-flavoured: near-black greens,
+ * phosphor-green accents, monospace status line. Every colour the light
+ * theme hard-codes is a variable above, so this block only swaps values.
+ */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface: #131b17;
+  --surface-subtle: #0f1714;
+  --surface-muted: #1c2723;
+  --border: #233029;
+  --border-strong: #31423b;
+  --text: #ddede4;
+  --text-muted: #9fb5a9;
+  --text-faint: #74897e;
+  --primary: #178a4e;
+  --primary-hover: #1aa35c;
+  --primary-soft: #13351f;
+  --primary-text: #56e293;
+  --danger: #ff8a94;
+  --danger-strong: #e45c68;
+  --danger-soft: #35171b;
+  --success: #56e293;
+  --success-soft: #13351f;
+
+  --app-bg: #0a100d;
+  --header-bg: rgb(13 20 17 / 94%);
+  --focus-ring: rgb(86 226 147 / 35%);
+  --panel-shadow: rgb(0 0 0 / 45%);
+  --card-shadow: rgb(0 0 0 / 40%);
+  --popup-shadow: rgb(0 0 0 / 55%);
+  --dialog-shadow: rgb(0 0 0 / 60%);
+  --backdrop: rgb(2 6 4 / 68%);
+  --banner-border: #5a2a31;
+  --banner-text: #ffb9bf;
+  --ready-border: #1f4a35;
+  --error-border: #5a2a31;
+  --editor-text: #d8e9df;
+  --editor-bg: #0a100d;
+  --editor-caret: #4ade80;
+  --file-icon-text: #9fb5a9;
+  --file-icon-bg: #1c2723;
+  --file-icon-html-text: #6ee7a2;
+  --file-icon-html-bg: #13351f;
+  --file-icon-css-text: #6ad9c6;
+  --file-icon-css-bg: #0e2f2a;
+  --file-icon-js-text: #d6e87f;
+  --file-icon-js-bg: #242e12;
+  --badge-text: #6ee7a2;
+  --badge-bg: #13351f;
+}
+
+[data-theme='dark'] .code-panel,
+[data-theme='dark'] .preview-panel {
+  box-shadow: none;
+}
+
+[data-theme='dark'] .phase-note {
+  background: #101a15;
+}
+
+[data-theme='dark'] .suggest-item.is-active .suggest-trigger {
+  color: var(--primary-text);
 }
 
 * {
@@ -41,7 +138,7 @@ body {
   min-width: 320px;
   min-height: 100dvh;
   overflow: hidden;
-  background: #f5faf6;
+  background: var(--app-bg);
 }
 
 button,
@@ -55,7 +152,7 @@ button {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgb(22 131 75 / 20%);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -78,7 +175,7 @@ input:focus-visible {
   min-height: var(--header-height);
   padding: 10px max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--border);
-  background: rgb(255 255 255 / 94%);
+  background: var(--header-bg);
   backdrop-filter: blur(10px);
 }
 
@@ -186,7 +283,7 @@ input:focus-visible {
 }
 
 .status-badge[data-state="ready"] {
-  border-color: #cfe8dc;
+  border-color: var(--ready-border);
   color: var(--success);
   background: var(--success-soft);
 }
@@ -196,7 +293,7 @@ input:focus-visible {
 }
 
 .status-badge[data-state="error"] {
-  border-color: #f1cfd3;
+  border-color: var(--error-border);
   color: var(--danger);
   background: var(--danger-soft);
 }
@@ -232,8 +329,8 @@ input:focus-visible {
   justify-content: space-between;
   gap: 16px;
   padding: 9px max(18px, env(safe-area-inset-right)) 9px max(18px, env(safe-area-inset-left));
-  border-bottom: 1px solid #f0cbd0;
-  color: #8e2833;
+  border-bottom: 1px solid var(--banner-border);
+  color: var(--banner-text);
   background: var(--danger-soft);
   font-size: 12px;
 }
@@ -388,8 +485,8 @@ input:focus-visible {
 }
 
 .button--danger:hover:not(:disabled) {
-  border-color: #a92f3b;
-  background: #a92f3b;
+  border-color: var(--danger-strong);
+  background: var(--danger-strong);
 }
 
 .file-list {
@@ -428,7 +525,7 @@ input:focus-visible {
 }
 
 .file-item.is-selected {
-  color: #11633a;
+  color: var(--primary-text);
   background: var(--primary-soft);
 }
 
@@ -439,26 +536,26 @@ input:focus-visible {
   flex: 0 0 auto;
   place-items: center;
   border-radius: 6px;
-  color: #6b7280;
-  background: #eef0f4;
+  color: var(--file-icon-text);
+  background: var(--file-icon-bg);
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.02em;
 }
 
 .file-type-icon--html {
-  color: #11633a;
-  background: #e8f7ee;
+  color: var(--file-icon-html-text);
+  background: var(--file-icon-html-bg);
 }
 
 .file-type-icon--css {
-  color: #08735a;
-  background: #e4f6f1;
+  color: var(--file-icon-css-text);
+  background: var(--file-icon-css-bg);
 }
 
 .file-type-icon--js {
-  color: #55720f;
-  background: #f0f7df;
+  color: var(--file-icon-js-text);
+  background: var(--file-icon-js-bg);
 }
 
 .file-label {
@@ -532,8 +629,8 @@ input:focus-visible {
   flex: 0 0 auto;
   place-items: center;
   border-radius: 8px;
-  color: #11633a;
-  background: #e8f7ee;
+  color: var(--badge-text);
+  background: var(--badge-bg);
   font-size: 9px;
   font-weight: 800;
 }
@@ -615,9 +712,9 @@ input:focus-visible {
 }
 
 .segmented button[data-active="true"] {
-  color: #11633a;
+  color: var(--primary-text);
   background: var(--surface);
-  box-shadow: 0 1px 2px rgb(25 35 55 / 10%);
+  box-shadow: 0 1px 2px var(--card-shadow);
 }
 
 .empty-state {
@@ -637,7 +734,7 @@ input:focus-visible {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: 14px;
-  color: var(--primary);
+  color: var(--primary-text);
   background: var(--surface);
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 14px;
@@ -657,17 +754,58 @@ input:focus-visible {
   line-height: 1.55;
 }
 
+/* Terminal-style path bar, the line a shell prints before your prompt. */
+.editor-pathbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+}
+
+.editor-path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-path::before {
+  margin-right: 7px;
+  color: var(--primary-text);
+  content: "❯";
+}
+
+.editor-lang {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-faint);
+  background: var(--surface);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(25 35 55 / 5%);
+  box-shadow: 0 8px 24px var(--panel-shadow);
 }
 
 .code-panel textarea {
@@ -679,10 +817,11 @@ input:focus-visible {
   resize: none;
   border: 0;
   outline: none;
-  color: #283248;
-  background: #fbfcfd;
+  color: var(--editor-text);
+  background: var(--editor-bg);
+  caret-color: var(--editor-caret);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 12.5px;
+  font-size: var(--editor-font-size);
   line-height: 1.7;
   tab-size: 2;
   white-space: pre;
@@ -690,12 +829,17 @@ input:focus-visible {
   overscroll-behavior: contain;
 }
 
+.code-panel textarea[data-wrap="on"] {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 .code-panel textarea:disabled {
   color: var(--text-faint);
 }
 
 .code-panel textarea:focus-visible {
-  outline: 3px solid rgb(22 131 75 / 20%);
+  outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
 }
 
@@ -709,7 +853,15 @@ input:focus-visible {
   border-top: 1px solid var(--border);
   color: var(--text-faint);
   background: var(--surface-subtle);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 10px;
+}
+
+/* A shell prompt in front of the save state, like a terminal status line. */
+.editor-status span:first-child::before {
+  margin-right: 6px;
+  color: var(--primary-text);
+  content: "❯";
 }
 
 .editor-status span:first-child {
@@ -747,7 +899,7 @@ input:focus-visible {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 14px 34px rgb(20 40 30 / 18%);
+  box-shadow: 0 14px 34px var(--popup-shadow);
 }
 
 .suggest[hidden] {
@@ -810,7 +962,7 @@ input:focus-visible {
   border: 0;
   color: transparent;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 12.5px;
+  font-size: var(--editor-font-size);
   line-height: 1.7;
 }
 
@@ -822,7 +974,7 @@ input:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(25 35 55 / 5%);
+  box-shadow: 0 8px 24px var(--panel-shadow);
 }
 
 .preview-panel iframe {
@@ -840,11 +992,11 @@ dialog {
   border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface);
-  box-shadow: 0 22px 60px rgb(20 28 44 / 22%);
+  box-shadow: 0 22px 60px var(--dialog-shadow);
 }
 
 dialog::backdrop {
-  background: rgb(20 28 44 / 42%);
+  background: var(--backdrop);
   backdrop-filter: blur(2px);
 }
 
@@ -1037,4 +1189,124 @@ dialog input {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Settings ---------------------------------------------------------- */
+
+dialog[data-settings-dialog] {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+
+.settings-body {
+  display: grid;
+  gap: 18px;
+  max-height: min(62dvh, 520px);
+  padding: 2px 18px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-group {
+  display: grid;
+  gap: 9px;
+}
+
+.settings-group h3 {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.settings-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.segmented--wide {
+  display: flex;
+  width: 100%;
+}
+
+.segmented--wide button {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 6px 8px;
+}
+
+dialog .settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+dialog .settings-toggle input {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  accent-color: var(--primary);
+}
+
+.shortcut-list {
+  display: grid;
+  gap: 1px;
+  max-height: 34dvh;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.shortcut-note {
+  margin: 0 0 7px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--border);
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+
+.shortcut-row:hover {
+  background: var(--surface-muted);
+}
+
+.shortcut-trigger {
+  flex: 0 0 auto;
+  min-width: 78px;
+  overflow: hidden;
+  color: var(--primary-text);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-body {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -76,4 +76,45 @@ describe('app end to end', () => {
     expect(textarea!.value.startsWith('<!doctype html>')).toBe(true);
     expect(popup!.hidden).toBe(true);
   }, 15_000);
+
+  it('settings open, switch the theme and list every shortcut', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const { startApp } = await import('../src/app');
+    startApp(document.querySelector<HTMLElement>('#app')!);
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea[data-code-input]');
+    await waitFor(() => Boolean(textarea!.value.length > 0 && !textarea!.disabled));
+
+    // The path bar names the file that is open.
+    const path = document.querySelector<HTMLElement>('[data-editor-path]');
+    expect(path!.textContent).toContain('index.html');
+
+    document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
+
+    const dialog = document.querySelector<HTMLDialogElement>('[data-settings-dialog]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.hasAttribute('open') || dialog!.open).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    document.querySelector<HTMLButtonElement>('[data-theme-choice="light"]')!.click();
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    const stored = JSON.parse(
+      String(globalThis.localStorage.getItem('ai-code-editor:settings:v1')),
+    ) as { theme: string };
+    expect(stored.theme).toBe('light');
+
+    // Every language tab fills the cheat sheet.
+    document.querySelector<HTMLButtonElement>('[data-language="css"]')!.click();
+    const cssRows = document.querySelectorAll('.shortcut-row').length;
+    expect(cssRows).toBeGreaterThanOrEqual(100);
+
+    document.querySelector<HTMLButtonElement>('[data-language="js"]')!.click();
+    expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(120);
+
+    document.querySelector<HTMLButtonElement>('[data-language="html"]')!.click();
+    expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(45);
+  }, 15_000);
 });
