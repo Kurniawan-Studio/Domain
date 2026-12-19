@@ -80,7 +80,7 @@ npm run backend:dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api/*` to the Rust backend at `http://127.0.0.1:8787`.
 
-Copy `.env.example` to `.env.local` for local credentials. Never commit real credentials.
+Copy `.env.example` to `.env` for local credentials. The Rust local server loads `.env` automatically. Never commit real credentials.
 
 ## Verification
 
