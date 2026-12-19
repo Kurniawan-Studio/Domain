@@ -1,4 +1,4 @@
-export const SUPPORTED_FILE_EXTENSIONS = ['.html', '.css', '.js'] as const;
+export const SUPPORTED_FILE_EXTENSIONS = ['.html', '.css', '.js', '.svg'] as const;
 
 export type SupportedFileExtension = (typeof SUPPORTED_FILE_EXTENSIONS)[number];
 

@@ -459,6 +459,10 @@ function createDefaultContent(path: string): string {
     return '/* Add styles here. */\n';
   }
 
+  if (extension === '.svg') {
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n  \n</svg>\n';
+  }
+
   return "'use strict';\n";
 }
 
@@ -683,6 +687,10 @@ function createShellMarkup(): string {
               <span data-editor-status></span>
               <span data-char-count></span>
             </div>
+            <details class="learn-panel" open>
+              <summary>💡 Penjelasan untuk Belajar</summary>
+              <ul class="learn-list" data-learn-list></ul>
+            </details>
           </section>
 
           <section class="preview-panel" data-preview-panel hidden>
@@ -712,7 +720,7 @@ function createShellMarkup(): string {
           autocomplete="off"
           spellcheck="false"
         />
-        <p class="field-hint">Supported extensions: .html, .css, and .js</p>
+        <p class="field-hint">Supported extensions: .html, .css, .js, and .svg</p>
         <p class="form-error" data-new-file-error role="alert"></p>
         <div class="dialog-actions">
           <button class="button button--quiet" type="button" data-close-dialog>Cancel</button>
@@ -796,6 +804,7 @@ function createShellMarkup(): string {
             <button type="button" data-language="html" data-active="true">HTML</button>
             <button type="button" data-language="css" data-active="false">CSS</button>
             <button type="button" data-language="js" data-active="false">JS</button>
+            <button type="button" data-language="svg" data-active="false">SVG</button>
           </div>
           <div class="shortcut-list" data-shortcut-list></div>
         </section>

@@ -7,6 +7,7 @@ import {
 import { getFileExtension } from '../../core/path-utils';
 import type { ProjectStore } from '../../core/project-store';
 import { requireElement, setText } from '../../ui/dom';
+import { explainCode } from '../learn/explain';
 import { getSettings, subscribeSettings } from '../settings/settings';
 import { mountSuggestionPopup, type SuggestAnchor } from './suggestion-popup';
 import {
@@ -62,6 +63,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
   const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
   const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
+  const learnList = section.querySelector<HTMLElement>('[data-learn-list]');
 
   const LANGUAGE_LABELS: Record<SnippetLanguage, string> = {
     html: 'HTML',
@@ -152,6 +154,21 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       `${units.toLocaleString()} ${units === 1 ? 'character' : 'characters'}`,
     );
     countLine.dataset.state = units > PROJECT_LIMITS.maxFileUnits ? 'over' : 'normal';
+  }
+
+  /** Refreshes the beginner explanations for the code currently in the editor. */
+  function paintLearn(): void {
+    if (!learnList) {
+      return;
+    }
+    const items = explainCode(textarea.value, activeLanguage).map((item) => {
+      const row = document.createElement('li');
+      const topic = document.createElement('strong');
+      topic.textContent = item.topic;
+      row.append(topic, ` — ${item.summary}`);
+      return row;
+    });
+    learnList.replaceChildren(...items);
   }
 
   function currentFileId(): string | null {
@@ -245,6 +262,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
 
   const handleInput = (): void => {
     paintCount();
+    paintLearn();
     updateSuggestions();
 
     const fileId = currentFileId();
@@ -338,6 +356,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
 
   paintStatus();
   paintCount();
+  paintLearn();
 
   const unsubscribe = store.subscribe((state) => {
     const file = state.project?.files.find((item) => item.id === state.selectedFileId) ?? null;
@@ -352,6 +371,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       textarea.value = '';
       textarea.disabled = true;
       paintCount();
+      paintLearn();
       paintPath(null, null);
       return;
     }
@@ -376,6 +396,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       textarea.value = file.content;
       textarea.dataset.lang = getFileExtension(file.path).slice(1) || 'text';
       paintCount();
+      paintLearn();
       paintPath(file.path, activeLanguage);
       return;
     }
@@ -385,6 +406,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     if (!autosave.isBusy && textarea.value !== file.content) {
       textarea.value = file.content;
       paintCount();
+      paintLearn();
     }
   });
 

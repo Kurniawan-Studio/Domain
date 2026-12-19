@@ -798,7 +798,7 @@ input:focus-visible {
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
@@ -886,6 +886,40 @@ input:focus-visible {
 .editor-status span[data-state="over"] {
   color: var(--danger);
   font-weight: 650;
+}
+
+/* Learning panel ------------------------------------------------------ */
+
+.learn-panel {
+  max-height: 190px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+
+.learn-panel summary {
+  padding: 9px 13px;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.learn-list {
+  margin: 0;
+  padding: 0 13px 11px 31px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.learn-list li {
+  margin-top: 5px;
+}
+
+.learn-list strong {
+  color: var(--primary-text);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
 }
 
 /* Inline shortcut suggestions ---------------------------------------- */

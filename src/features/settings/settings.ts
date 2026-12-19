@@ -1,4 +1,4 @@
-import { listSnippets } from '../editor/snippets';
+import { listSnippets, type SnippetLanguage } from '../editor/snippets';
 import { requireElement } from '../../ui/dom';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
@@ -179,7 +179,7 @@ export function mountSettings({ root }: { root: HTMLElement }): SettingsControll
   const languageGroup = requireElement<HTMLElement>(root, '[data-language-group]');
   const shortcutList = requireElement<HTMLElement>(root, '[data-shortcut-list]');
 
-  let language: 'html' | 'css' | 'js' = 'html';
+  let language: SnippetLanguage = 'html';
 
   function paint(): void {
     const settings = getSettings();
@@ -212,7 +212,9 @@ export function mountSettings({ root }: { root: HTMLElement }): SettingsControll
         ? 'Bonus HTML: ketik nama tag apa saja (figure, dialog, video), atau div.box dan nav>ul>li — langsung jadi tag.'
         : language === 'css'
           ? 'Ketik awal nama properti, misalnya bo → border, fl → flex.'
-          : 'Ketik awal nama fitur, misalnya lo → log, fe → fetch.';
+          : language === 'svg'
+            ? 'Untuk gambar vektor: ketik nama elemennya, misalnya ci → circle, pa → path.'
+            : 'Ketik awal nama fitur, misalnya lo → log, fe → fetch.';
     shortcutList.append(note);
 
     for (const snippet of listSnippets(language)) {
@@ -254,7 +256,7 @@ export function mountSettings({ root }: { root: HTMLElement }): SettingsControll
     if (!target?.dataset.language) {
       return;
     }
-    language = target.dataset.language as 'html' | 'css' | 'js';
+    language = target.dataset.language as SnippetLanguage;
     paint();
     paintShortcuts();
   };

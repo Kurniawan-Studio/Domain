@@ -89,6 +89,11 @@ describe('app end to end', () => {
     const path = document.querySelector<HTMLElement>('[data-editor-path]');
     expect(path!.textContent).toContain('index.html');
 
+    // The learning panel explains the starter HTML without extra setup.
+    const learnItems = document.querySelectorAll('[data-learn-list] li');
+    expect(learnItems.length).toBeGreaterThan(1);
+    expect(document.querySelector('[data-learn-list]')!.textContent).toContain('<body>');
+
     document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
 
     const dialog = document.querySelector<HTMLDialogElement>('[data-settings-dialog]');
@@ -113,6 +118,9 @@ describe('app end to end', () => {
 
     document.querySelector<HTMLButtonElement>('[data-language="js"]')!.click();
     expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(120);
+
+    document.querySelector<HTMLButtonElement>('[data-language="svg"]')!.click();
+    expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(20);
 
     document.querySelector<HTMLButtonElement>('[data-language="html"]')!.click();
     expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(45);
