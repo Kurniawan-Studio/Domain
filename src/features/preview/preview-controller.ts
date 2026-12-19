@@ -123,6 +123,13 @@ export function mountPreview({ section, store }: PreviewOptions): PreviewControl
         clearTimeout(timer);
         timer = null;
       }
+
+      // Rebuild from whatever the store holds right now. Falling back to the
+      // pending slot would blank the frame whenever nothing is queued, which
+      // is exactly when a person switches tabs to look at their work.
+      const state = store.getState();
+      pendingProject = state.project;
+      scheduledRevision = state.revision;
       renderNow();
     },
     destroy(): void {

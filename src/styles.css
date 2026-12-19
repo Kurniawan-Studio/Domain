@@ -658,6 +658,7 @@ input:focus-visible {
 }
 
 .code-panel {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
@@ -733,6 +734,84 @@ input:focus-visible {
 .editor-status span[data-state="over"] {
   color: var(--danger);
   font-weight: 650;
+}
+
+/* Inline shortcut suggestions ---------------------------------------- */
+
+.suggest {
+  position: absolute;
+  z-index: 4;
+  min-width: 170px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgb(20 40 30 / 18%);
+}
+
+.suggest[hidden] {
+  display: none;
+}
+
+.suggest-list {
+  max-height: 208px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.suggest-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.suggest-item.is-active {
+  background: var(--primary-soft);
+}
+
+.suggest-trigger {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-item.is-active .suggest-trigger {
+  color: var(--primary-hover);
+}
+
+.suggest-detail {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Measures caret position without ever being seen. */
+.caret-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  visibility: hidden;
+  pointer-events: none;
+  border: 0;
+  color: transparent;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
 }
 
 .preview-panel {

@@ -18,6 +18,7 @@
     "verify": "npm run check && npm test && npm run backend:check && npm run backend:test"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

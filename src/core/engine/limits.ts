@@ -26,9 +26,9 @@ export const PROJECT_LIMITS = {
   /** Typing bursts inside this window collapse into one undo step. */
   coalesceWindowMs: 1_200,
   /** Debounce applied to editor writes. */
-  autosaveDelayMs: 450,
+  autosaveDelayMs: 300,
   /** Debounce applied to rebuilding the preview document. */
-  previewDelayMs: 220,
+  previewDelayMs: 120,
   /** Retry attempts for a failed storage write. */
   autosaveMaxRetries: 4,
   /** Maximum nesting depth when inlining project files for preview. */

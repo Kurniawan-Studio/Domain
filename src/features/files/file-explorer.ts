@@ -184,6 +184,14 @@ export function mountFileExplorer({
     elements.viewPreviewButton.setAttribute('aria-selected', String(view === 'preview'));
     elements.codePanel.hidden = view !== 'code';
     elements.previewPanel.hidden = view !== 'preview';
+
+    if (view === 'preview') {
+      // Land the keystroke still waiting on the autosave timer, then rebuild
+      // immediately, so the frame shows what was just typed rather than the
+      // revision from before the switch.
+      void editor.flush().then(() => preview.refresh());
+    }
+
     sync();
     if (view === 'code') {
       editor.focus();

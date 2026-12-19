@@ -7,6 +7,15 @@ import {
 import { getFileExtension } from '../../core/path-utils';
 import type { ProjectStore } from '../../core/project-store';
 import { requireElement, setText } from '../../ui/dom';
+import { mountSuggestionPopup, type SuggestAnchor } from './suggestion-popup';
+import {
+  expandSnippet,
+  findSuggestions,
+  indentAfterEnter,
+  languageForPath,
+  readToken,
+  type SnippetLanguage,
+} from './snippets';
 
 interface CodeEditorOptions {
   section: HTMLElement;
@@ -15,6 +24,8 @@ interface CodeEditorOptions {
 
 export interface CodeEditorController {
   focus(): void;
+  /** Writes any keystroke still waiting on the autosave timer. */
+  flush(): Promise<void>;
   destroy(): void;
 }
 
@@ -23,13 +34,25 @@ interface PendingWrite {
   content: string;
 }
 
+interface PendingSuggestions {
+  tokenStart: number;
+  token: string;
+  indent: string;
+  exact: boolean;
+}
+
 /**
- * Plain-text editor with hidden write scheduling.
+ * Plain-text editor with hidden write scheduling and inline shortcuts.
  *
  * Keystrokes only touch the textarea: persistence is debounced by the
  * autosave engine, typing bursts collapse into a single undo step inside the
  * store, and pending work is flushed whenever the tab is hidden so a
  * backgrounded mobile tab cannot strand unsaved text.
+ *
+ * While a shortcut word sits before the caret, a popup lists what it can
+ * become. Enter only expands a word that is finished (`!`, `div.box`); a
+ * half-typed word needs a tap, Tab or an arrow key first, so pressing Enter
+ * in the middle of a sentence still starts a new line.
  */
 export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEditorController {
   const textarea = requireElement<HTMLTextAreaElement>(section, 'textarea[data-code-input]');
@@ -37,8 +60,11 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
 
   let activeFileId: string | null = null;
+  let activeLanguage: SnippetLanguage | null = null;
   let status: AutosaveStatus = 'idle';
   let failureMessage: string | null = null;
+  let pending: PendingSuggestions | null = null;
+  let explicitChoice = false;
 
   const autosave = new AutosaveEngine<PendingWrite>({
     delayMs: PROJECT_LIMITS.autosaveDelayMs,
@@ -58,6 +84,36 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
         failureMessage = error instanceof ValidationError ? error.message : 'Could not save.';
         paintStatus();
       }
+    },
+  });
+
+  const popup = mountSuggestionPopup({
+    host: section,
+    onAccept: (snippet) => {
+      const context = pending;
+      if (!context) {
+        return;
+      }
+
+      const expansion = expandSnippet(snippet, {
+        token: context.token,
+        start: context.tokenStart,
+        indent: context.indent,
+      });
+
+      const tokenEnd = context.tokenStart + context.token.length;
+      textarea.value =
+        textarea.value.slice(0, context.tokenStart) +
+        expansion.text +
+        textarea.value.slice(tokenEnd);
+
+      const position = context.tokenStart + expansion.selectionStart;
+      textarea.setSelectionRange(position, position);
+
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
+      handleInput();
     },
   });
 
@@ -91,14 +147,154 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     return store.getState().selectedFileId;
   }
 
+  function buildAnchor(): SuggestAnchor | null {
+    const caret = popup.measure(textarea, textarea.selectionStart);
+    if (!caret) {
+      return null;
+    }
+
+    const hostBox = section.getBoundingClientRect();
+    const areaBox = textarea.getBoundingClientRect();
+
+    return {
+      left: areaBox.left - hostBox.left + caret.left - textarea.scrollLeft,
+      top: areaBox.top - hostBox.top + caret.top - textarea.scrollTop,
+      lineHeight: caret.lineHeight,
+      bounds: {
+        left: areaBox.left - hostBox.left,
+        top: areaBox.top - hostBox.top,
+        right: areaBox.right - hostBox.left,
+        bottom: areaBox.bottom - hostBox.top,
+      },
+    };
+  }
+
+  function updateSuggestions(): void {
+    const language = activeLanguage;
+    const selectionIsCollapsed = textarea.selectionStart === textarea.selectionEnd;
+
+    if (!language || textarea.disabled || !selectionIsCollapsed) {
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
+      return;
+    }
+
+    const context = readToken(textarea.value, textarea.selectionStart);
+    if (!context) {
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
+      return;
+    }
+
+    const suggestions = findSuggestions(language, context.token);
+    if (suggestions.length === 0) {
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
+      return;
+    }
+
+    const anchor = buildAnchor();
+    if (!anchor) {
+      pending = null;
+      popup.hide();
+      return;
+    }
+
+    pending = {
+      tokenStart: context.start,
+      token: context.token,
+      indent: context.indent,
+      exact: suggestions.some(
+        (snippet) => snippet.trigger.toLowerCase() === context.token.toLowerCase(),
+      ),
+    };
+    explicitChoice = false;
+    popup.show(suggestions, anchor);
+  }
+
+  function insertText(text: string): void {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    textarea.value = textarea.value.slice(0, start) + text + textarea.value.slice(end);
+
+    const position = start + text.length;
+    textarea.setSelectionRange(position, position);
+    handleInput();
+  }
+
   const handleInput = (): void => {
+    paintCount();
+    updateSuggestions();
+
     const fileId = currentFileId();
     if (!fileId || fileId !== activeFileId) {
       return;
     }
 
     autosave.schedule({ fileId, content: textarea.value });
-    paintCount();
+  };
+
+  const handleKeydown = (event: KeyboardEvent): void => {
+    const wantsNewLine = event.key === 'Enter' && !event.shiftKey && !event.isComposing;
+
+    if (popup.isOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        explicitChoice = true;
+        popup.move(event.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        pending = null;
+        explicitChoice = false;
+        popup.hide();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        popup.accept();
+        return;
+      }
+
+      if (wantsNewLine) {
+        event.preventDefault();
+
+        if (pending && (pending.exact || explicitChoice)) {
+          popup.accept();
+          return;
+        }
+
+        // Not a finished shortcut: behave like a normal editor.
+        pending = null;
+        explicitChoice = false;
+        popup.hide();
+        insertText(indentAfterEnter(textarea.value, textarea.selectionStart));
+        return;
+      }
+
+      return;
+    }
+
+    if (wantsNewLine) {
+      const insertion = indentAfterEnter(textarea.value, textarea.selectionStart);
+      if (insertion.length > 1) {
+        event.preventDefault();
+        insertText(insertion);
+      }
+    }
+  };
+
+  const handleSelectionChange = (): void => {
+    if (document.activeElement !== textarea) {
+      return;
+    }
+    updateSuggestions();
   };
 
   const handleVisibility = (): void => {
@@ -108,6 +304,8 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
   };
 
   textarea.addEventListener('input', handleInput);
+  textarea.addEventListener('keydown', handleKeydown);
+  document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
 
   paintStatus();
@@ -118,6 +316,10 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
 
     if (!file) {
       activeFileId = null;
+      activeLanguage = null;
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
       autosave.cancel();
       textarea.value = '';
       textarea.disabled = true;
@@ -130,6 +332,10 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     if (file.id !== activeFileId) {
       const previousId = activeFileId;
       activeFileId = file.id;
+      activeLanguage = languageForPath(file.path);
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
 
       if (previousId !== null && autosave.hasPending) {
         // Land the edits for the file we are leaving before switching away.
@@ -158,10 +364,16 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
         textarea.focus();
       }
     },
+    async flush(): Promise<void> {
+      await autosave.flush();
+    },
     destroy(): void {
       unsubscribe();
       autosave.dispose();
+      popup.destroy();
       textarea.removeEventListener('input', handleInput);
+      textarea.removeEventListener('keydown', handleKeydown);
+      document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);
     },
   };
