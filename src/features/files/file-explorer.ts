@@ -689,6 +689,18 @@ function createShellMarkup(): string {
             </div>
             <details class="learn-panel" open>
               <summary>💡 Penjelasan untuk Belajar</summary>
+              <div class="learn-current" data-learn-current></div>
+              <form class="learn-ask" data-learn-ask-form>
+                <input
+                  type="text"
+                  data-learn-question
+                  placeholder="Tanya soal kode ini… mis. apa itu flex?"
+                  aria-label="Tanya soal kode ini"
+                  autocomplete="off"
+                />
+                <button type="submit" class="button button--primary learn-ask-button">Tanya</button>
+              </form>
+              <div class="learn-answer" data-learn-answer></div>
               <ul class="learn-list" data-learn-list></ul>
             </details>
           </section>

@@ -94,6 +94,18 @@ describe('app end to end', () => {
     expect(learnItems.length).toBeGreaterThan(1);
     expect(document.querySelector('[data-learn-list]')!.textContent).toContain('<body>');
 
+    // The line under the caret gets a short explanation plus a deep one.
+    const current = document.querySelector<HTMLElement>('[data-learn-current]');
+    expect(current!.textContent).toContain('<body>');
+    expect(current!.textContent).toContain('Penjelasan lengkap');
+
+    // Asking a question returns the long explanation for that topic.
+    const question = document.querySelector<HTMLInputElement>('[data-learn-question]')!;
+    question.value = 'apa itu body?';
+    document.querySelector<HTMLFormElement>('[data-learn-ask-form]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(document.querySelector('[data-learn-answer]')!.textContent).toContain('wadah semua konten');
+
     document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
 
     const dialog = document.querySelector<HTMLDialogElement>('[data-settings-dialog]');

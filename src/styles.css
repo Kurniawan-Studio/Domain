@@ -922,6 +922,75 @@ input:focus-visible {
   font-size: 11px;
 }
 
+.learn-current {
+  margin: 0 13px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.learn-current code {
+  display: block;
+  overflow-x: auto;
+  margin-bottom: 5px;
+  color: var(--primary-text);
+  font-size: 11px;
+  white-space: pre;
+}
+
+.learn-current summary {
+  padding: 6px 0 0;
+  font-size: 12px;
+}
+
+.learn-current p,
+.learn-answer p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
+.learn-ask {
+  display: flex;
+  gap: 8px;
+  padding: 0 13px 10px;
+}
+
+.learn-ask input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.learn-ask-button {
+  flex: 0 0 auto;
+}
+
+.learn-answer {
+  padding: 0 13px 10px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.learn-answer:empty {
+  display: none;
+}
+
+.learn-answer .answer-item {
+  margin-top: 10px;
+}
+
+.learn-answer strong {
+  color: var(--primary-text);
+}
+
 /* Inline shortcut suggestions ---------------------------------------- */
 
 .suggest {

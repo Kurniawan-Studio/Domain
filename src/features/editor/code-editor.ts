@@ -7,7 +7,7 @@ import {
 import { getFileExtension } from '../../core/path-utils';
 import type { ProjectStore } from '../../core/project-store';
 import { requireElement, setText } from '../../ui/dom';
-import { explainCode } from '../learn/explain';
+import { askAbout, explainCode, explainLine, lineAtCaret } from '../learn/explain';
 import { getSettings, subscribeSettings } from '../settings/settings';
 import { mountSuggestionPopup, type SuggestAnchor } from './suggestion-popup';
 import {
@@ -64,6 +64,10 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
   const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
   const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
   const learnList = section.querySelector<HTMLElement>('[data-learn-list]');
+  const learnCurrent = section.querySelector<HTMLElement>('[data-learn-current]');
+  const learnAnswer = section.querySelector<HTMLElement>('[data-learn-answer]');
+  const learnAskForm = section.querySelector<HTMLFormElement>('[data-learn-ask-form]');
+  const learnQuestion = section.querySelector<HTMLInputElement>('[data-learn-question]');
 
   const LANGUAGE_LABELS: Record<SnippetLanguage, string> = {
     html: 'HTML',
@@ -169,7 +173,80 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       return row;
     });
     learnList.replaceChildren(...items);
+    paintLearnCurrent();
   }
+
+  /**
+   * Short explanation for the line under the caret, with the long version one
+   * tap away. Built with textContent only — the learner's code is never parsed
+   * as markup.
+   */
+  function paintLearnCurrent(): void {
+    if (!learnCurrent) {
+      return;
+    }
+
+    const line = lineAtCaret(textarea.value, textarea.selectionStart);
+    const item = explainLine(line, activeLanguage);
+
+    const codeEl = document.createElement('code');
+    codeEl.textContent = line.trim() || '(baris kosong)';
+
+    if (!item) {
+      const note = document.createElement('span');
+      note.textContent = activeLanguage
+        ? 'Baris ini belum ada penjelasannya. Ketik tag/properti/fungsi dasar, atau pakai kotak Tanya di bawah.'
+        : 'Buka file .html, .css, .js, atau .svg untuk penjelasan per baris.';
+      learnCurrent.replaceChildren(codeEl, note);
+      return;
+    }
+
+    const topic = document.createElement('strong');
+    topic.textContent = item.topic;
+
+    const short = document.createElement('span');
+    short.textContent = ` — ${item.summary}`;
+
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Penjelasan lengkap';
+    const deep = document.createElement('p');
+    deep.textContent = item.deep;
+    details.append(summary, deep);
+
+    learnCurrent.replaceChildren(codeEl, topic, short, details);
+  }
+
+  function paintAnswer(): void {
+    if (!learnAnswer || !learnQuestion) {
+      return;
+    }
+
+    const answers = askAbout(learnQuestion.value, textarea.value, activeLanguage);
+    const nodes = answers.map((item) => {
+      const box = document.createElement('div');
+      box.className = 'answer-item';
+
+      const topic = document.createElement('strong');
+      topic.textContent = item.topic;
+
+      const short = document.createElement('p');
+      short.textContent = item.summary;
+
+      const deep = document.createElement('p');
+      deep.textContent = item.deep;
+
+      box.append(topic, short, deep);
+      return box;
+    });
+
+    learnAnswer.replaceChildren(...nodes);
+  }
+
+  const handleLearnAsk = (event: Event): void => {
+    event.preventDefault();
+    paintAnswer();
+  };
 
   function currentFileId(): string | null {
     return store.getState().selectedFileId;
@@ -332,6 +409,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     if (document.activeElement !== textarea) {
       return;
     }
+    paintLearnCurrent();
     updateSuggestions();
   };
 
@@ -351,6 +429,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
 
   textarea.addEventListener('input', handleInput);
   textarea.addEventListener('keydown', handleKeydown);
+  learnAskForm?.addEventListener('submit', handleLearnAsk);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
 
@@ -426,6 +505,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       popup.destroy();
       textarea.removeEventListener('input', handleInput);
       textarea.removeEventListener('keydown', handleKeydown);
+      learnAskForm?.removeEventListener('submit', handleLearnAsk);
       document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);
     },
