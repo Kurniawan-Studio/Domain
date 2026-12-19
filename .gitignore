@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vite/
+coverage/
+target/
+.vercel/
+*.log
+.DS_Store
+
+.env
+.env.*
+!.env.example
