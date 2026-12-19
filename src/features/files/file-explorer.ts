@@ -2,6 +2,8 @@ import type { ProjectRepositoryKind } from '../../data/project-repository';
 import type { ProjectState, ProjectStore } from '../../core/project-store';
 import { compareProjectPaths, getFileExtension } from '../../core/path-utils';
 import type { BackendStatus } from '../../services/backend-client';
+import { mountCodeEditor } from '../editor/code-editor';
+import { mountPreview } from '../preview/preview-controller';
 
 interface FileExplorerOptions {
   root: HTMLElement;
@@ -13,6 +15,8 @@ export interface FileExplorerController {
   setBackendStatus(status: BackendStatus): void;
   destroy(): void;
 }
+
+type WorkspaceView = 'code' | 'preview';
 
 interface ExplorerElements {
   statusBadge: HTMLElement;
@@ -28,12 +32,16 @@ interface ExplorerElements {
   newFileButton: HTMLButtonElement;
   renameButton: HTMLButtonElement;
   deleteButton: HTMLButtonElement;
+  undoButton: HTMLButtonElement;
+  redoButton: HTMLButtonElement;
+  viewCodeButton: HTMLButtonElement;
+  viewPreviewButton: HTMLButtonElement;
   selectedFileTitle: HTMLElement;
   selectedFilePath: HTMLElement;
   selectedFileType: HTMLElement;
-  selectedFileContent: HTMLElement;
   emptySelection: HTMLElement;
-  filePreview: HTMLElement;
+  codePanel: HTMLElement;
+  previewPanel: HTMLElement;
   newFileDialog: HTMLDialogElement;
   newFileForm: HTMLFormElement;
   newFilePath: HTMLInputElement;
@@ -49,6 +57,11 @@ interface ExplorerElements {
   deleteSubmit: HTMLButtonElement;
 }
 
+/**
+ * The only mounted feature. It owns the shell, the dialogs and the simple
+ * choices a person actually makes; every heavier concern is delegated to the
+ * editor, the preview sandbox, or the engine.
+ */
 export function mountFileExplorer({
   root,
   store,
@@ -59,7 +72,19 @@ export function mountFileExplorer({
   const elements = getElements(root);
   elements.storageLabel.textContent = formatStorageKind(getStorageKind());
 
-  const unsubscribe = store.subscribe((state) => render(state, elements, getStorageKind));
+  let activeView: WorkspaceView = 'preview';
+  let listSignature = '';
+
+  const editor = mountCodeEditor({ section: elements.codePanel, store });
+  const preview = mountPreview({ section: elements.previewPanel, store });
+
+  const sync = (): void => {
+    render(store.getState(), elements, getStorageKind, activeView, listSignature, (next) => {
+      listSignature = next;
+    });
+  };
+
+  const unsubscribe = store.subscribe(sync);
 
   elements.newFileButton.addEventListener('click', () => {
     elements.newFilePath.value = '';
@@ -74,8 +99,7 @@ export function mountFileExplorer({
   });
 
   elements.renameButton.addEventListener('click', () => {
-    const state = store.getState();
-    const selectedFile = getSelectedFile(state);
+    const selectedFile = getSelectedFile(store.getState());
     if (!selectedFile) {
       return;
     }
@@ -93,8 +117,7 @@ export function mountFileExplorer({
   });
 
   elements.deleteButton.addEventListener('click', () => {
-    const state = store.getState();
-    const selectedFile = getSelectedFile(state);
+    const selectedFile = getSelectedFile(store.getState());
     if (!selectedFile) {
       return;
     }
@@ -123,6 +146,17 @@ export function mountFileExplorer({
     void handleProjectNameChange(elements, store);
   });
 
+  elements.undoButton.addEventListener('click', () => {
+    void store.undo().catch(() => undefined);
+  });
+
+  elements.redoButton.addEventListener('click', () => {
+    void store.redo().catch(() => undefined);
+  });
+
+  elements.viewCodeButton.addEventListener('click', () => setView('code'));
+  elements.viewPreviewButton.addEventListener('click', () => setView('preview'));
+
   elements.dismissErrorButton.addEventListener('click', () => {
     store.clearError();
   });
@@ -142,18 +176,36 @@ export function mountFileExplorer({
 
   root.addEventListener('click', handleDialogClose);
 
+  function setView(view: WorkspaceView): void {
+    activeView = view;
+    elements.viewCodeButton.dataset.active = String(view === 'code');
+    elements.viewPreviewButton.dataset.active = String(view === 'preview');
+    elements.viewCodeButton.setAttribute('aria-selected', String(view === 'code'));
+    elements.viewPreviewButton.setAttribute('aria-selected', String(view === 'preview'));
+    elements.codePanel.hidden = view !== 'code';
+    elements.previewPanel.hidden = view !== 'preview';
+    sync();
+    if (view === 'code') {
+      editor.focus();
+    }
+  }
+
+  setView(activeView);
+
   return {
     setBackendStatus(status: BackendStatus): void {
       elements.backendStatus.dataset.state = status;
       elements.backendStatus.textContent =
         status === 'checking'
-          ? 'API checking'
+          ? 'Checking'
           : status === 'online'
-            ? 'API online'
-            : 'API offline';
+            ? 'Connected'
+            : 'Offline';
     },
     destroy(): void {
       unsubscribe();
+      editor.destroy();
+      preview.destroy();
       root.removeEventListener('click', handleDialogClose);
     },
   };
@@ -163,49 +215,66 @@ function render(
   state: ProjectState,
   elements: ExplorerElements,
   getStorageKind: () => ProjectRepositoryKind,
+  activeView: WorkspaceView,
+  listSignature: string,
+  onListSignature: (signature: string) => void,
 ): void {
   const project = state.project;
   const files = [...(project?.files ?? [])].sort((left, right) =>
     compareProjectPaths(left.path, right.path),
   );
   const selectedFile = getSelectedFile(state);
+  const hasProject = Boolean(project);
 
-  elements.projectName.value = project?.name ?? '';
-  elements.projectName.disabled = !project || state.isSaving;
+  // Never fight the user for focus while they are typing a name.
+  if (document.activeElement !== elements.projectName) {
+    elements.projectName.value = project?.name ?? '';
+  }
+  elements.projectName.disabled = !hasProject || state.isSaving;
   elements.fileCount.textContent = `${files.length} ${files.length === 1 ? 'file' : 'files'}`;
   elements.storageLabel.textContent = formatStorageKind(getStorageKind());
 
   elements.statusBadge.dataset.state = state.status;
   elements.statusBadge.textContent =
-    state.status === 'loading'
-      ? 'Loading'
-      : state.status === 'error'
-        ? 'Unavailable'
-        : 'Ready';
+    state.status === 'loading' ? 'Loading' : state.status === 'error' ? 'Unavailable' : 'Ready';
 
   elements.saveState.textContent = state.isSaving
-    ? 'Saving locally…'
-    : state.status === 'ready'
-      ? 'All changes saved'
-      : '';
+    ? 'Saving…'
+    : state.error
+      ? 'Not saved'
+      : state.status === 'ready'
+        ? 'Saved'
+        : '';
+
+  elements.saveState.dataset.state = state.isSaving ? 'saving' : state.error ? 'error' : 'saved';
 
   elements.errorBanner.hidden = !state.error;
   elements.errorMessage.textContent = state.error ?? '';
 
-  elements.newFileButton.disabled = !project || state.isSaving;
+  elements.newFileButton.disabled = !hasProject || state.isSaving;
   elements.renameButton.disabled = !selectedFile || state.isSaving;
   elements.deleteButton.disabled = !selectedFile || state.isSaving;
+  elements.undoButton.disabled = !state.canUndo || state.isSaving;
+  elements.redoButton.disabled = !state.canRedo || state.isSaving;
 
-  renderFileList(files, selectedFile?.id ?? null, elements.fileList);
+  const signature = files.map((file) => `${file.id}:${file.path}`).join('|');
+  if (signature !== listSignature) {
+    onListSignature(signature);
+    renderFileList(files, selectedFile?.id ?? null, elements.fileList);
+  } else {
+    highlightSelection(selectedFile?.id ?? null, elements.fileList);
+  }
 
-  elements.emptySelection.hidden = Boolean(selectedFile);
-  elements.filePreview.hidden = !selectedFile;
+  const nothingSelected = !selectedFile;
+  elements.emptySelection.hidden = !nothingSelected;
+  elements.codePanel.hidden = nothingSelected || activeView !== 'code';
+  elements.previewPanel.hidden = nothingSelected || activeView !== 'preview';
+
   elements.selectedFileTitle.textContent = selectedFile?.path ?? 'No file selected';
   elements.selectedFilePath.textContent = selectedFile?.path ?? '';
   elements.selectedFileType.textContent = selectedFile
     ? getFileExtension(selectedFile.path).replace('.', '').toUpperCase()
     : '';
-  elements.selectedFileContent.textContent = selectedFile?.content ?? '';
 }
 
 function renderFileList(
@@ -218,7 +287,7 @@ function renderFileList(
   if (files.length === 0) {
     const emptyState = document.createElement('p');
     emptyState.className = 'file-list-empty';
-    emptyState.textContent = 'No files yet. Create one to begin.';
+    emptyState.textContent = 'No files yet. Tap “New file” to begin.';
     fileList.append(emptyState);
     return;
   }
@@ -235,10 +304,7 @@ function renderFileList(
     button.type = 'button';
     button.className = 'file-item';
     button.dataset.fileId = file.id;
-    button.classList.toggle('is-selected', file.id === selectedFileId);
-    if (file.id === selectedFileId) {
-      button.setAttribute('aria-current', 'true');
-    }
+    applySelection(button, file.id === selectedFileId);
 
     icon.className = `file-type-icon file-type-icon--${getFileExtension(file.path).slice(1)}`;
     icon.setAttribute('aria-hidden', 'true');
@@ -253,6 +319,21 @@ function renderFileList(
   }
 
   fileList.append(list);
+}
+
+function highlightSelection(selectedFileId: string | null, fileList: HTMLElement): void {
+  for (const button of fileList.querySelectorAll<HTMLButtonElement>('button[data-file-id]')) {
+    applySelection(button, button.dataset.fileId === selectedFileId);
+  }
+}
+
+function applySelection(button: HTMLButtonElement, selected: boolean): void {
+  button.classList.toggle('is-selected', selected);
+  if (selected) {
+    button.setAttribute('aria-current', 'true');
+  } else {
+    button.removeAttribute('aria-current');
+  }
 }
 
 async function handleCreateFile(
@@ -282,8 +363,7 @@ async function handleRenameFile(
   elements: ExplorerElements,
   store: ProjectStore,
 ): Promise<void> {
-  const state = store.getState();
-  const selectedFile = getSelectedFile(state);
+  const selectedFile = getSelectedFile(store.getState());
   const path = elements.renamePath.value.trim();
 
   if (!selectedFile) {
@@ -312,8 +392,7 @@ async function handleDeleteFile(
   elements: ExplorerElements,
   store: ProjectStore,
 ): Promise<void> {
-  const state = store.getState();
-  const selectedFile = getSelectedFile(state);
+  const selectedFile = getSelectedFile(store.getState());
   if (!selectedFile) {
     return;
   }
@@ -418,12 +497,16 @@ function getElements(root: HTMLElement): ExplorerElements {
     newFileButton: getElement(root, '[data-new-file]'),
     renameButton: getElement(root, '[data-rename-file]'),
     deleteButton: getElement(root, '[data-delete-file]'),
+    undoButton: getElement(root, '[data-undo]'),
+    redoButton: getElement(root, '[data-redo]'),
+    viewCodeButton: getElement(root, '[data-view-code]'),
+    viewPreviewButton: getElement(root, '[data-view-preview]'),
     selectedFileTitle: getElement(root, '[data-selected-file-title]'),
     selectedFilePath: getElement(root, '[data-selected-file-path]'),
     selectedFileType: getElement(root, '[data-selected-file-type]'),
-    selectedFileContent: getElement(root, '[data-selected-file-content]'),
     emptySelection: getElement(root, '[data-empty-selection]'),
-    filePreview: getElement(root, '[data-file-preview]'),
+    codePanel: getElement(root, '[data-code-panel]'),
+    previewPanel: getElement(root, '[data-preview-panel]'),
     newFileDialog: getElement(root, '[data-new-file-dialog]'),
     newFileForm: getElement(root, '[data-new-file-form]'),
     newFilePath: getElement(root, '[data-new-file-path]'),
@@ -460,9 +543,9 @@ function createShellMarkup(): string {
           </div>
         </div>
         <div class="header-status">
-          <span class="backend-status" data-backend-status data-state="checking">API checking</span>
+          <span class="backend-status" data-backend-status data-state="checking">Checking</span>
           <span class="status-badge" data-status-badge data-state="loading">Loading</span>
-          <span class="save-state" data-save-state></span>
+          <span class="save-state" data-save-state data-state="saved"></span>
         </div>
       </header>
 
@@ -504,18 +587,56 @@ function createShellMarkup(): string {
           <div class="file-list" data-file-list></div>
 
           <div class="phase-note">
-            <strong>Phase 1</strong>
-            <span>Project files and local persistence are ready. The code editor follows next.</span>
+            <strong>Autosave</strong>
+            <span>Everything you change is saved on this device automatically.</span>
           </div>
         </aside>
 
         <main class="workspace" aria-label="Selected file">
           <div class="workspace-header">
             <div class="selected-heading">
-              <div class="file-type-badge" data-selected-file-type">HTML</div>
+              <div class="file-type-badge" data-selected-file-type>HTML</div>
               <div>
                 <h1 data-selected-file-title>No file selected</h1>
                 <p data-selected-file-path></p>
+              </div>
+            </div>
+
+            <div class="workspace-actions">
+              <div class="history-actions">
+                <button
+                  class="icon-button"
+                  type="button"
+                  data-undo
+                  aria-label="Undo"
+                  title="Undo"
+                  disabled
+                >↶</button>
+                <button
+                  class="icon-button"
+                  type="button"
+                  data-redo
+                  aria-label="Redo"
+                  title="Redo"
+                  disabled
+                >↷</button>
+              </div>
+
+              <div class="segmented" role="tablist" aria-label="Workspace view">
+                <button
+                  type="button"
+                  role="tab"
+                  data-view-code
+                  aria-selected="false"
+                  data-active="false"
+                >Code</button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-view-preview
+                  aria-selected="true"
+                  data-active="true"
+                >Preview</button>
               </div>
             </div>
           </div>
@@ -523,15 +644,32 @@ function createShellMarkup(): string {
           <section class="empty-state" data-empty-selection>
             <span class="empty-state-icon" aria-hidden="true">{ }</span>
             <h2>Select a project file</h2>
-            <p>File contents will appear here. Syntax editing is intentionally deferred to Phase 2.</p>
+            <p>Pick a file on the left, or create a new one to get started.</p>
           </section>
 
-          <section class="preview-panel" data-file-preview hidden>
-            <div class="preview-toolbar">
-              <span>Read-only preview</span>
-              <span>Manual editing arrives in Phase 2</span>
+          <section class="code-panel" data-code-panel hidden>
+            <textarea
+              data-code-input
+              aria-label="File contents"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              wrap="off"
+            ></textarea>
+            <div class="editor-status">
+              <span data-editor-status></span>
+              <span data-char-count></span>
             </div>
-            <pre><code data-selected-file-content></code></pre>
+          </section>
+
+          <section class="preview-panel" data-preview-panel hidden>
+            <iframe
+              data-preview-frame
+              title="Project preview"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+            ></iframe>
           </section>
         </main>
       </div>

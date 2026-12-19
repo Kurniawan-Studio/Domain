@@ -22,23 +22,28 @@ A lightweight, mobile-first AI-assisted frontend development environment where t
 
 The frontend currently has no runtime dependencies.
 
-## Current implementation: Phase 1
+## Current implementation: Phase 2
 
-Phase 1 establishes the application foundation, local project file management, and deployment-ready backend boundary:
+Phase 2 adds the hidden engine and the security hardening while keeping the interface simple: tap **Preview** to see the app run, tap **Code** to edit, and typing saves itself.
 
-- HTML, CSS, and vanilla JavaScript file support.
-- Create, rename, delete, and select project files.
-- Project-relative path validation that prevents directory traversal.
-- Local persistence using IndexedDB, with a localStorage fallback.
-- Read-only source preview.
-- Serialized state updates to prevent overlapping persistence operations.
-- Stable state preservation when a write fails.
-- Responsive, accessible green-and-white interface.
-- Rust health and configuration API functions.
-- Neon connection health check and initial Postgres schema.
-- Vercel deployment configuration for Vite and Rust functions.
+### The hidden engine (`src/core/engine/`)
 
-The syntax-highlighted editor, live preview, AI integration, execution plans, diff review, and ZIP export are intentionally deferred to later phases.
+- Typed event bus with listener isolation and an audit log of every applied, rejected, and failed mutation.
+- Undo/redo history with typing-burst coalescing; snapshots are only recorded after a successful write.
+- A validation pipeline that rejects oversized files, unsafe names, and unsupported types before anything touches storage.
+- A debounced, retrying autosave engine that fails fast on validation errors and flushes when the tab is backgrounded.
+- A bundler that flattens HTML/CSS/JS into one self-contained preview document with a size budget and cycle guards.
+- Local-only telemetry for durations and counters; no data ever leaves the device.
+- Sandboxed live preview: `sandbox="allow-scripts"` without `allow-same-origin` (opaque origin) plus a `default-src 'none'` CSP, so user code cannot reach the network or the app.
+
+### Security hardening
+
+- Backend: security headers on every response, per-IP sliding-window rate limiting, 64 KB body limit, and a 10 s request timeout.
+- Frontend: production CSP, `nosniff`, `X-Frame-Options: DENY`, referrer and permissions policies via `vercel.json`.
+- All project content reaches the DOM through `textContent`; inlined `<script>`/`<style>` bodies are escaped so they cannot break out of their tags.
+- No CORS endpoints, no credentials in client-visible responses, no `VITE_`-prefixed secrets.
+
+The AI integration, execution plans, diff review, and ZIP export are intentionally deferred to later phases.
 
 ## Project structure
 
@@ -49,9 +54,14 @@ backend/
 └── src/                     # Shared Rust backend modules
 src/
 ├── core/                    # Domain model, path rules, and project state
+│   └── engine/              # Hidden machinery: history, validation, autosave, bundler, sandbox
 ├── data/                    # IndexedDB/local persistence adapters
-├── features/files/          # File explorer UI
+├── features/
+│   ├── editor/              # Code editor with autosave status
+│   ├── files/               # File explorer and Code/Preview workspace shell
+│   └── preview/             # Sandboxed live preview controller
 ├── services/                # Frontend/backend API client
+├── ui/                      # Small DOM helpers
 ├── app.ts                   # Application composition
 ├── main.ts                  # Browser entrypoint
 └── styles.css               # Mobile-first green-and-white interface
