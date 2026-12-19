@@ -17,7 +17,7 @@ export interface FileExplorerController {
   destroy(): void;
 }
 
-type WorkspaceView = 'code' | 'preview';
+type WorkspaceView = 'code' | 'preview' | 'learn';
 
 interface ExplorerElements {
   statusBadge: HTMLElement;
@@ -37,12 +37,14 @@ interface ExplorerElements {
   redoButton: HTMLButtonElement;
   viewCodeButton: HTMLButtonElement;
   viewPreviewButton: HTMLButtonElement;
+  viewLearnButton: HTMLButtonElement;
   selectedFileTitle: HTMLElement;
   selectedFilePath: HTMLElement;
   selectedFileType: HTMLElement;
   emptySelection: HTMLElement;
   codePanel: HTMLElement;
   previewPanel: HTMLElement;
+  learnPanel: HTMLElement;
   newFileDialog: HTMLDialogElement;
   newFileForm: HTMLFormElement;
   newFilePath: HTMLInputElement;
@@ -76,7 +78,7 @@ export function mountFileExplorer({
   let activeView: WorkspaceView = 'preview';
   let listSignature = '';
 
-  const editor = mountCodeEditor({ section: elements.codePanel, store });
+  const editor = mountCodeEditor({ section: elements.codePanel, learnSection: elements.learnPanel, store });
   const preview = mountPreview({ section: elements.previewPanel, store });
   const settings = mountSettings({ root });
 
@@ -158,6 +160,7 @@ export function mountFileExplorer({
 
   elements.viewCodeButton.addEventListener('click', () => setView('code'));
   elements.viewPreviewButton.addEventListener('click', () => setView('preview'));
+  elements.viewLearnButton.addEventListener('click', () => setView('learn'));
 
   elements.dismissErrorButton.addEventListener('click', () => {
     store.clearError();
@@ -182,10 +185,13 @@ export function mountFileExplorer({
     activeView = view;
     elements.viewCodeButton.dataset.active = String(view === 'code');
     elements.viewPreviewButton.dataset.active = String(view === 'preview');
+    elements.viewLearnButton.dataset.active = String(view === 'learn');
     elements.viewCodeButton.setAttribute('aria-selected', String(view === 'code'));
     elements.viewPreviewButton.setAttribute('aria-selected', String(view === 'preview'));
+    elements.viewLearnButton.setAttribute('aria-selected', String(view === 'learn'));
     elements.codePanel.hidden = view !== 'code';
     elements.previewPanel.hidden = view !== 'preview';
+    elements.learnPanel.hidden = view !== 'learn';
 
     if (view === 'preview') {
       // Land the keystroke still waiting on the autosave timer, then rebuild
@@ -280,6 +286,7 @@ function render(
   elements.emptySelection.hidden = !nothingSelected;
   elements.codePanel.hidden = nothingSelected || activeView !== 'code';
   elements.previewPanel.hidden = nothingSelected || activeView !== 'preview';
+  elements.learnPanel.hidden = nothingSelected || activeView !== 'learn';
 
   elements.selectedFileTitle.textContent = selectedFile?.path ?? 'No file selected';
   elements.selectedFilePath.textContent = selectedFile?.path ?? '';
@@ -516,12 +523,14 @@ function getElements(root: HTMLElement): ExplorerElements {
     redoButton: getElement(root, '[data-redo]'),
     viewCodeButton: getElement(root, '[data-view-code]'),
     viewPreviewButton: getElement(root, '[data-view-preview]'),
+    viewLearnButton: getElement(root, '[data-view-learn]'),
     selectedFileTitle: getElement(root, '[data-selected-file-title]'),
     selectedFilePath: getElement(root, '[data-selected-file-path]'),
     selectedFileType: getElement(root, '[data-selected-file-type]'),
     emptySelection: getElement(root, '[data-empty-selection]'),
     codePanel: getElement(root, '[data-code-panel]'),
     previewPanel: getElement(root, '[data-preview-panel]'),
+    learnPanel: getElement(root, '[data-learn-panel]'),
     newFileDialog: getElement(root, '[data-new-file-dialog]'),
     newFileForm: getElement(root, '[data-new-file-form]'),
     newFilePath: getElement(root, '[data-new-file-path]'),
@@ -551,10 +560,10 @@ function createShellMarkup(): string {
     <div class="app-shell">
       <header class="app-header">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">A</span>
+          <span class="brand-mark" aria-hidden="true">D</span>
           <div>
-            <strong>AI Code Editor</strong>
-            <span>Project workspace</span>
+            <strong>Domain</strong>
+            <span>Code editor</span>
           </div>
         </div>
         <div class="header-status">
@@ -659,6 +668,13 @@ function createShellMarkup(): string {
                   aria-selected="true"
                   data-active="true"
                 >Preview</button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-view-learn
+                  aria-selected="false"
+                  data-active="false"
+                >Belajar</button>
               </div>
             </div>
           </div>
@@ -687,6 +703,18 @@ function createShellMarkup(): string {
               <span data-editor-status></span>
               <span data-char-count></span>
             </div>
+          </section>
+
+          <section class="preview-panel" data-preview-panel hidden>
+            <iframe
+              data-preview-frame
+              title="Project preview"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </section>
+
+          <section class="learn-page" data-learn-panel hidden aria-label="Penjelasan untuk belajar">
             <details class="learn-panel" open>
               <summary>💡 Penjelasan untuk Belajar</summary>
               <div class="learn-current" data-learn-current></div>
@@ -703,15 +731,7 @@ function createShellMarkup(): string {
               <div class="learn-answer" data-learn-answer></div>
               <ul class="learn-list" data-learn-list></ul>
             </details>
-          </section>
-
-          <section class="preview-panel" data-preview-panel hidden>
-            <iframe
-              data-preview-frame
-              title="Project preview"
-              sandbox="allow-scripts"
-              referrerpolicy="no-referrer"
-            ></iframe>
+            <p class="learn-hint">Baris yang dijelaskan mengikuti posisi kursor di tab Code.</p>
           </section>
         </main>
       </div>

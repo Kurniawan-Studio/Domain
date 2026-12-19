@@ -111,7 +111,8 @@
 }
 
 [data-theme='dark'] .code-panel,
-[data-theme='dark'] .preview-panel {
+[data-theme='dark'] .preview-panel,
+[data-theme='dark'] .learn-page {
   box-shadow: none;
 }
 
@@ -798,7 +799,7 @@ input:focus-visible {
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
@@ -890,11 +891,31 @@ input:focus-visible {
 
 /* Learning panel ------------------------------------------------------ */
 
-.learn-panel {
-  max-height: 190px;
+/* The Belajar page is its own view now, so the editor stays full-height. */
+.learn-page {
+  min-height: 0;
+  margin: 14px;
   overflow-y: auto;
-  border-top: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--panel-shadow);
+}
+
+.learn-page .learn-panel {
+  border-top: 0;
   background: var(--surface-subtle);
+}
+
+.learn-hint {
+  margin: 0;
+  padding: 10px 13px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.learn-panel {
   font-size: 12px;
 }
 
@@ -1085,7 +1106,7 @@ input:focus-visible {
   height: 100%;
   min-height: 0;
   border: 0;
-  background: white;
+  background: var(--editor-bg);
 }
 
 dialog {
@@ -1230,27 +1251,41 @@ dialog input {
 
   .workspace-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(210px, 34dvh) minmax(420px, 1fr);
+    grid-template-rows: minmax(158px, 27dvh) minmax(400px, 1fr);
   }
 
   .workspace-header {
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   .selected-heading {
+    flex: 1 1 auto;
+    min-width: 0;
     gap: 8px;
   }
 
   .selected-heading h1 {
-    max-width: 42vw;
+    max-width: 58vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .workspace-actions {
+    flex: 1 1 100%;
+    justify-content: space-between;
     gap: 6px;
   }
 
+  .segmented {
+    flex: 1 1 auto;
+  }
+
   .segmented button {
-    padding: 4px 9px;
+    flex: 1 1 0;
+    padding: 8px 6px;
+    font-size: 13px;
   }
 
   .file-panel {
@@ -1280,6 +1315,11 @@ dialog input {
   }
 
   .code-panel {
+    margin: 9px;
+    border-radius: var(--radius-md);
+  }
+
+  .learn-page {
     margin: 9px;
     border-radius: var(--radius-md);
   }

@@ -85,6 +85,8 @@ describe('app end to end', () => {
     const textarea = document.querySelector<HTMLTextAreaElement>('textarea[data-code-input]');
     await waitFor(() => Boolean(textarea!.value.length > 0 && !textarea!.disabled));
 
+    expect(document.querySelector('.brand')!.textContent).toContain('Domain');
+
     // The path bar names the file that is open.
     const path = document.querySelector<HTMLElement>('[data-editor-path]');
     expect(path!.textContent).toContain('index.html');
@@ -105,6 +107,13 @@ describe('app end to end', () => {
     document.querySelector<HTMLFormElement>('[data-learn-ask-form]')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     expect(document.querySelector('[data-learn-answer]')!.textContent).toContain('wadah semua konten');
+
+    // Belajar is its own page now: opening it hides the editor, and back works.
+    document.querySelector<HTMLButtonElement>('[data-view-learn]')!.click();
+    expect(document.querySelector<HTMLElement>('[data-learn-panel]')!.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('[data-code-panel]')!.hidden).toBe(true);
+    document.querySelector<HTMLButtonElement>('[data-view-code]')!.click();
+    expect(document.querySelector<HTMLElement>('[data-code-panel]')!.hidden).toBe(false);
 
     document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
 

@@ -22,6 +22,8 @@ import {
 
 interface CodeEditorOptions {
   section: HTMLElement;
+  /** The Belajar page that hosts the explanation widgets (defaults to section). */
+  learnSection?: HTMLElement;
   store: ProjectStore;
 }
 
@@ -57,17 +59,18 @@ interface PendingSuggestions {
  * half-typed word needs a tap, Tab or an arrow key first, so pressing Enter
  * in the middle of a sentence still starts a new line.
  */
-export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEditorController {
+export function mountCodeEditor({ section, learnSection, store }: CodeEditorOptions): CodeEditorController {
   const textarea = requireElement<HTMLTextAreaElement>(section, 'textarea[data-code-input]');
   const statusLine = requireElement<HTMLElement>(section, '[data-editor-status]');
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
   const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
   const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
-  const learnList = section.querySelector<HTMLElement>('[data-learn-list]');
-  const learnCurrent = section.querySelector<HTMLElement>('[data-learn-current]');
-  const learnAnswer = section.querySelector<HTMLElement>('[data-learn-answer]');
-  const learnAskForm = section.querySelector<HTMLFormElement>('[data-learn-ask-form]');
-  const learnQuestion = section.querySelector<HTMLInputElement>('[data-learn-question]');
+  const learnHost = learnSection ?? section;
+  const learnList = learnHost.querySelector<HTMLElement>('[data-learn-list]');
+  const learnCurrent = learnHost.querySelector<HTMLElement>('[data-learn-current]');
+  const learnAnswer = learnHost.querySelector<HTMLElement>('[data-learn-answer]');
+  const learnAskForm = learnHost.querySelector<HTMLFormElement>('[data-learn-ask-form]');
+  const learnQuestion = learnHost.querySelector<HTMLInputElement>('[data-learn-question]');
 
   const LANGUAGE_LABELS: Record<SnippetLanguage, string> = {
     html: 'HTML',
