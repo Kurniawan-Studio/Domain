@@ -1,6 +1,16 @@
 import { getFileExtension } from '../../core/path-utils';
+import { CSS_CATALOG } from './css-catalog';
+import { JS_CATALOG } from './js-catalog';
+import {
+  ALL_TAG_NAMES,
+  CHILDLESS_TAGS,
+  HTML_TAG_DEFINITIONS,
+  SVG_TAG_DEFINITIONS,
+  SVG_TAG_NAMES,
+  type TagDefinition,
+} from './tags';
 
-export type SnippetLanguage = 'html' | 'css' | 'js';
+export type SnippetLanguage = 'html' | 'css' | 'js' | 'svg';
 
 export interface Snippet {
   /** What the person types to reach it. */
@@ -32,32 +42,54 @@ export interface SnippetExpansion {
  * The word characters that may begin a shortcut, read right-to-left from the
  * caret. Dots, hashes and `>` are in the set on purpose: they are how
  * `div.box` and `nav>ul>li` are written, and a stray match simply produces no
- * suggestion.
+ * suggestion. Hyphens are in there for `border-radius`.
  */
 const TOKEN_PATTERN = /[A-Za-z0-9_!@#.*>:+-]*$/;
 
 const MAX_SUGGESTIONS = 6;
 
-const HTML_TAGS = new Set([
-  'a', 'abbr', 'address', 'article', 'aside', 'audio', 'b', 'base', 'bdi',
-  'blockquote', 'body', 'br', 'button', 'canvas', 'caption', 'cite', 'code',
-  'col', 'colgroup', 'data', 'datalist', 'dd', 'del', 'details', 'dfn',
-  'dialog', 'div', 'dl', 'dt', 'em', 'embed', 'fieldset', 'figcaption',
-  'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head',
-  'header', 'hgroup', 'hr', 'html', 'i', 'iframe', 'img', 'input', 'ins',
-  'kbd', 'label', 'legend', 'li', 'link', 'main', 'map', 'mark', 'menu',
-  'meta', 'meter', 'nav', 'noscript', 'object', 'ol', 'optgroup', 'option',
-  'output', 'p', 'param', 'picture', 'pre', 'progress', 'q', 'rp', 'rt',
-  'ruby', 's', 'samp', 'script', 'section', 'select', 'slot', 'small',
-  'source', 'span', 'strong', 'style', 'sub', 'summary', 'sup', 'table',
-  'tbody', 'td', 'template', 'textarea', 'tfoot', 'th', 'thead', 'time',
-  'title', 'tr', 'track', 'u', 'ul', 'var', 'video', 'wbr',
-]);
+type CatalogRow = readonly [trigger: string, body: string, detail: string];
 
-const VOID_TAGS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
-  'meta', 'param', 'source', 'track', 'wbr',
-]);
+/** One row of a plain catalog becomes a popup entry named after itself. */
+function catalogSnippets(rows: readonly CatalogRow[]): Snippet[] {
+  return rows.map(([trigger, body, detail]) => ({ trigger, label: trigger, detail, body }));
+}
+
+function defaultTagBody(tag: string): string {
+  return CHILDLESS_TAGS.has(tag) ? `<${tag} />` : `<${tag}>$1</${tag}>`;
+}
+
+function tagSnippets(definitions: readonly TagDefinition[]): Snippet[] {
+  return definitions.map((definition) => ({
+    trigger: definition.tag,
+    label: definition.label,
+    detail: definition.detail,
+    body: definition.body ?? defaultTagBody(definition.tag),
+  }));
+}
+
+/**
+ * Keeps the first entry for each trigger, case-insensitively.
+ *
+ * The lists below overlap on purpose — an element name, its Emmet spelling
+ * and a property shortcut can all want the same word — and the first writer
+ * wins so a hand-tuned body is never replaced by a generated one.
+ */
+function uniqueByTrigger(snippets: readonly Snippet[]): Snippet[] {
+  const seen = new Set<string>();
+  const result: Snippet[] = [];
+
+  for (const snippet of snippets) {
+    const key = snippet.trigger.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(snippet);
+  }
+
+  return result;
+}
 
 const s = (trigger: string, label: string, detail: string, body: string): Snippet => ({
   trigger,
@@ -66,7 +98,8 @@ const s = (trigger: string, label: string, detail: string, body: string): Snippe
   body,
 });
 
-const HTML_SNIPPETS: readonly Snippet[] = [
+/** Shortcuts that are not element names: page skeleton, inputs, components. */
+const HTML_VARIANT_SNIPPETS: readonly Snippet[] = [
   s('!', 'HTML5 page', 'Full page skeleton',
     '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n' +
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n' +
@@ -83,52 +116,73 @@ const HTML_SNIPPETS: readonly Snippet[] = [
     '<meta property="og:title" content="$1" />\n<meta property="og:description" content="$2" />'),
   s('favicon', 'Favicon', 'Tab icon', '<link rel="icon" href="$1.ico" />'),
   s('canonical', 'Canonical URL', 'Preferred page address', '<link rel="canonical" href="$1" />'),
+  s('robots', 'Robots rules', 'Tell crawlers what to do',
+    '<meta name="robots" content="$1" />'),
+  s('themecolor', 'Theme colour', 'Browser chrome colour',
+    '<meta name="theme-color" content="$1" />'),
+  s('referrer', 'Referrer policy', 'What to send along', '<meta name="referrer" content="$1" />'),
+  s('preload', 'Preload', 'Fetch early', '<link rel="preload" href="$1" as="$2" />'),
+  s('prefetch', 'Prefetch', 'Fetch for later', '<link rel="prefetch" href="$1" />'),
+  s('dns', 'DNS prefetch', 'Resolve a host early', '<link rel="dns-prefetch" href="$1" />'),
+  s('manifest', 'Web manifest', 'App install info', '<link rel="manifest" href="$1.json" />'),
+
+  // Inputs that are not element names.
+  s('email', 'Email input', 'E-mail field', '<input type="email" name="$1" placeholder="$2" />'),
+  s('password', 'Password field', 'Hidden text', '<input type="password" name="$1" placeholder="$2" />'),
+  s('number', 'Number input', 'Numbers only', '<input type="number" name="$1" min="$2" />'),
+  s('searchbox', 'Search input', 'Search field', '<input type="search" name="$1" placeholder="$2" />'),
+  s('tel', 'Phone input', 'Telephone field', '<input type="tel" name="$1" placeholder="$2" />'),
+  s('url', 'URL input', 'Web address field', '<input type="url" name="$1" placeholder="$2" />'),
+  s('date', 'Date input', 'Date picker', '<input type="date" name="$1" />'),
+  s('timefield', 'Time input', 'Time picker', '<input type="time" name="$1" />'),
+  s('month', 'Month input', 'Month picker', '<input type="month" name="$1" />'),
+  s('week', 'Week input', 'Week picker', '<input type="week" name="$1" />'),
+  s('datetime', 'Date and time', 'Local date time', '<input type="datetime-local" name="$1" />'),
+  s('file', 'File input', 'File picker', '<input type="file" name="$1" />'),
+  s('range', 'Range slider', 'Slider control', '<input type="range" name="$1" min="$2" max="$3" />'),
+  s('color', 'Colour input', 'Colour picker', '<input type="color" name="$1" value="#16834b" />'),
+  s('checkbox', 'Checkbox', 'Tick box', '<label><input type="checkbox" name="$1" /> $2</label>'),
+  s('radio', 'Radio button', 'One-of-many choice', '<label><input type="radio" name="$1" value="$2" /> $3</label>'),
+  s('submit', 'Submit button', 'Sends the form', '<button type="submit">$1</button>'),
+  s('resetbtn', 'Reset button', 'Clears the form', '<button type="reset">$1</button>'),
+  s('hidden', 'Hidden input', 'Value nobody sees', '<input type="hidden" name="$1" value="$2" />'),
+  s('imagebtn', 'Image button', 'Button that is a picture', '<input type="image" src="$1" alt="$2" />'),
+
+  // Forms and links with extra attributes.
+  s('sendform', 'Form with action', 'Posts somewhere', '<form action="$1" method="post">\n  $2\n  <button type="submit">Send</button>\n</form>'),
+  s('getform', 'Form with query', 'Sends in the URL', '<form action="$1" method="get">\n  $2\n</form>'),
+  s('blank', 'New tab link', 'Opens in a new tab',
+    '<a href="$1" target="_blank" rel="noopener noreferrer">$2</a>'),
+  s('mailto', 'Mail link', 'Opens the mail app', '<a href="mailto:$1">$2</a>'),
+  s('calllink', 'Call link', 'Dials a number', '<a href="tel:$1">$2</a>'),
+  s('download', 'Download link', 'Saves a file', '<a href="$1" download>$2</a>'),
+  s('anchor', 'Page anchor', 'Jump within the page', '<a href="#$1">$2</a>'),
+  s('skip', 'Skip link', 'Jump to the main area', '<a href="#main">Skip to content</a>'),
+
+  // Images, tables and media with extra attributes.
+  s('srcset', 'Responsive image', 'Several sizes',
+    '<img src="$1" srcset="$2" sizes="$3" alt="$4" />'),
+  s('poster', 'Video poster', 'Picture before play',
+    '<video src="$1" poster="$2" controls></video>'),
+  s('colspan', 'Spanned cell', 'Cell across columns', '<td colspan="$1">$2</td>'),
+  s('rowspan', 'Tall cell', 'Cell down rows', '<td rowspan="$1">$2</td>'),
+  s('thscope', 'Scoped header', 'Row or column heading', '<th scope="$1">$2</th>'),
+
+  // Ready-made blocks.
   s('card', 'Card', 'Title + text block',
     '<div class="card">\n  <h3>$1</h3>\n  <p>$2</p>\n</div>'),
   s('hero', 'Hero', 'Big intro block',
     '<section class="hero">\n  <h1>$1</h1>\n  <p>$2</p>\n  <button type="button">Get started</button>\n</section>'),
   s('navbar', 'Navbar', 'Top navigation',
     '<nav class="navbar">\n  <strong>$1</strong>\n  <ul>\n    <li><a href="#">Home</a></li>\n    <li><a href="#">About</a></li>\n  </ul>\n</nav>'),
-  s('form', 'Form', 'Form with a button', '<form>\n  $1\n  <button type="submit">Send</button>\n</form>'),
-  s('input', 'Input', 'Text field', '<input type="text" name="$1" placeholder="$2" />'),
-  s('email', 'Email input', 'E-mail field', '<input type="email" name="$1" placeholder="$2" />'),
-  s('password', 'Password field', 'Hidden text', '<input type="password" name="$1" placeholder="$2" />'),
-  s('number', 'Number input', 'Numbers only', '<input type="number" name="$1" min="$2" />'),
-  s('search', 'Search input', 'Search field', '<input type="search" name="$1" placeholder="$2" />'),
-  s('tel', 'Phone input', 'Telephone field', '<input type="tel" name="$1" placeholder="$2" />'),
-  s('url', 'URL input', 'Web address field', '<input type="url" name="$1" placeholder="$2" />'),
-  s('date', 'Date input', 'Date picker', '<input type="date" name="$1" />'),
-  s('time', 'Time input', 'Time picker', '<input type="time" name="$1" />'),
-  s('file', 'File input', 'File picker', '<input type="file" name="$1" />'),
-  s('range', 'Range slider', 'Slider control', '<input type="range" name="$1" min="$2" max="$3" />'),
-  s('color', 'Colour input', 'Colour picker', '<input type="color" name="$1" value="#16834b" />'),
-  s('checkbox', 'Checkbox', 'Tick box', '<label><input type="checkbox" name="$1" /> $2</label>'),
-  s('radio', 'Radio button', 'One-of-many choice', '<label><input type="radio" name="$1" value="$2" /> $3</label>'),
-  s('button', 'Button', 'Clickable button', '<button type="button">$1</button>'),
-  s('ul', 'List', 'Unordered list', '<ul>\n  <li>$1</li>\n</ul>'),
-  s('ol', 'Numbered list', 'Ordered list', '<ol>\n  <li>$1</li>\n</ol>'),
-  s('table', 'Table', 'Head + body rows',
-    '<table>\n  <thead>\n    <tr>\n      <th>$1</th>\n    </tr>\n  </thead>\n' +
-    '  <tbody>\n    <tr>\n      <td>$2</td>\n    </tr>\n  </tbody>\n</table>'),
-  s('select', 'Select', 'Dropdown', '<select name="$1">\n  <option value="$2">$3</option>\n</select>'),
-  s('textarea', 'Textarea', 'Multi-line field', '<textarea name="$1" rows="4">$2</textarea>'),
-  s('label', 'Label', 'Field label', '<label for="$1">$2</label>'),
-  s('a', 'Link', 'Anchor tag', '<a href="$1">$2</a>'),
-  s('img', 'Image', 'Image with alt text', '<img src="$1" alt="$2" />'),
-  s('picture', 'Picture', 'Responsive image', '<picture>\n  <source srcset="$1" />\n  <img src="$2" alt="$3" />\n</picture>'),
-  s('link', 'Stylesheet', 'Links a .css file', '<link rel="stylesheet" href="$1.css" />'),
-  s('script', 'Script', 'Links a .js file', '<script src="$1.js"></script>'),
-  s('style', 'Style block', 'Inline CSS', '<style>\n  $1\n</style>'),
-  s('meta', 'Meta tag', 'Document metadata', '<meta name="$1" content="$2" />'),
-  s('iframe', 'Iframe', 'Embedded page', '<iframe src="$1" title="$2"></iframe>'),
-  s('video', 'Video', 'Video player', '<video src="$1" controls></video>'),
-  s('audio', 'Audio', 'Audio player', '<audio src="$1" controls></audio>'),
-  s('details', 'Details', 'Expandable block', '<details>\n  <summary>$1</summary>\n  $2\n</details>'),
-  s('dialog', 'Dialog', 'Popup window', '<dialog>\n  <p>$1</p>\n  <button type="button" data-close>Close</button>\n</dialog>'),
-  s('template', 'Template', 'Hidden reusable markup', '<template>\n  $1\n</template>'),
+  s('grid3', 'Three columns', 'Responsive card grid',
+    '<div class="grid">\n  <div class="card">$1</div>\n  <div class="card">$2</div>\n  <div class="card">$3</div>\n</div>'),
+  s('footerbar', 'Footer bar', 'Bottom of the page',
+    '<footer class="footer">\n  <p>$1</p>\n</footer>'),
 ];
 
-const CSS_SNIPPETS: readonly Snippet[] = [
+/** Shortcuts kept hand-written because they read better than a bare property. */
+const CSS_COMPONENT_SNIPPETS: readonly Snippet[] = [
   // Layout
   s('flex', 'display: flex', 'Flex container', 'display: flex;'),
   s('flexc', 'Flex centre', 'Center both axes',
@@ -148,18 +202,9 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('relative', 'position: relative', 'Anchor children', 'position: relative;\n$1'),
   s('fixed', 'position: fixed', 'Stays on screen', 'position: fixed;\n$1'),
   s('sticky', 'position: sticky', 'Sticks on scroll', 'position: sticky;\ntop: 0;\n$1'),
-  s('top', 'top', 'Top offset', 'top: $1;'),
-  s('right', 'right', 'Right offset', 'right: $1;'),
-  s('bottom', 'bottom', 'Bottom offset', 'bottom: $1;'),
-  s('left', 'left', 'Left offset', 'left: $1;'),
-  s('inset', 'inset', 'All four offsets', 'inset: $1;'),
   s('z', 'z-index', 'Stacking order', 'z-index: $1;'),
-  s('overflow', 'overflow', 'Clip or scroll', 'overflow: $1;'),
   s('overflowx', 'overflow-x', 'Horizontal overflow', 'overflow-x: $1;'),
   s('overflowy', 'overflow-y', 'Vertical overflow', 'overflow-y: $1;'),
-  s('float', 'float', 'Float a box', 'float: $1;'),
-  s('clear', 'clear', 'Stop floating', 'clear: $1;'),
-  s('order', 'order', 'Reorder flex item', 'order: $1;'),
   s('flexdir', 'flex-direction', 'Row or column', 'flex-direction: $1;'),
   s('flexwrap', 'flex-wrap', 'Allow wrapping', 'flex-wrap: $1;'),
   s('flexgrow', 'flex-grow', 'Grow to fill', 'flex-grow: $1;'),
@@ -171,15 +216,13 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('gridcols', 'grid-template-columns', 'Column track list', 'grid-template-columns: $1;'),
   s('gridrows', 'grid-template-rows', 'Row track list', 'grid-template-rows: $1;'),
   s('gridgap', 'grid-gap', 'Grid spacing', 'gap: $1;'),
-  s('colspan', 'grid-column', 'Column placement', 'grid-column: $1;'),
-  s('rowspan', 'grid-row', 'Row placement', 'grid-row: $1;'),
+  s('colspancss', 'grid-column', 'Column placement', 'grid-column: $1;'),
+  s('rowspancss', 'grid-row', 'Row placement', 'grid-row: $1;'),
   s('aspect', 'aspect-ratio', 'Width ÷ height', 'aspect-ratio: $1;'),
   s('objectfit', 'object-fit', 'How media fills its box', 'object-fit: $1;'),
   s('objectpos', 'object-position', 'Media alignment', 'object-position: $1;'),
 
   // Sizing
-  s('width', 'width', 'Element width', 'width: $1;'),
-  s('height', 'height', 'Element height', 'height: $1;'),
   s('maxw', 'max-width', 'Width ceiling', 'max-width: $1;'),
   s('minw', 'min-width', 'Width floor', 'min-width: $1;'),
   s('maxh', 'max-height', 'Height ceiling', 'max-height: $1;'),
@@ -188,7 +231,6 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('center', 'Centre block', 'Centre horizontally', 'margin: 0 auto;'),
 
   // Spacing
-  s('margin', 'margin', 'Outer spacing', 'margin: $1;'),
   s('mt', 'margin-top', 'Space above', 'margin-top: $1;'),
   s('mr', 'margin-right', 'Space right', 'margin-right: $1;'),
   s('mb', 'margin-bottom', 'Space below', 'margin-bottom: $1;'),
@@ -198,16 +240,13 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('pr', 'padding-right', 'Padding right', 'padding-right: $1;'),
   s('pb', 'padding-bottom', 'Padding below', 'padding-bottom: $1;'),
   s('pl', 'padding-left', 'Padding left', 'padding-left: $1;'),
-  s('gap', 'gap', 'Space between items', 'gap: $1;'),
 
   // Borders
-  s('border', 'border', 'Border line', 'border: 1px solid $1;'),
   s('border0', 'No border', 'Remove borders', 'border: 0;'),
   s('bordert', 'border-top', 'Top border', 'border-top: 1px solid $1;'),
   s('borderb', 'border-bottom', 'Bottom border', 'border-bottom: 1px solid $1;'),
   s('radius', 'border-radius', 'Rounded corners', 'border-radius: $1;'),
   s('radius50', 'Pill shape', 'Fully rounded', 'border-radius: 999px;'),
-  s('outline', 'outline', 'Focus ring', 'outline: $1;'),
   s('boxsizing', 'box-sizing', 'Include padding in width', 'box-sizing: border-box;'),
   s('shadow', 'box-shadow', 'Soft drop shadow', 'box-shadow: 0 4px 14px rgb(15 23 42 / 18%);'),
   s('shadowsm', 'Small shadow', 'Subtle lift', 'box-shadow: 0 1px 2px rgb(15 23 42 / 12%);'),
@@ -227,7 +266,8 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('uppercase', 'text-transform', 'All capitals', 'text-transform: uppercase;'),
   s('lowercase', 'text-transform', 'All small letters', 'text-transform: lowercase;'),
   s('capitalize', 'text-transform', 'First letter big', 'text-transform: capitalize;'),
-  s('ellipsis', 'Truncate with …', 'Cut long lines', 'overflow: hidden;\ntext-overflow: ellipsis;\nwhite-space: nowrap;'),
+  s('ellipsis', 'Truncate with …', 'Cut long lines',
+    'overflow: hidden;\ntext-overflow: ellipsis;\nwhite-space: nowrap;'),
   s('whitespace', 'white-space', 'Wrap control', 'white-space: $1;'),
   s('wordbreak', 'word-break', 'Break long words', 'word-break: $1;'),
   s('textindent', 'text-indent', 'First line indent', 'text-indent: $1;'),
@@ -236,7 +276,6 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('userselect', 'user-select', 'Allow selecting', 'user-select: $1;'),
 
   // Colour and backgrounds
-  s('color', 'color', 'Text colour', 'color: $1;'),
   s('bg', 'background', 'Background colour', 'background-color: $1;'),
   s('bgimg', 'background-image', 'Image or gradient', 'background-image: $1;'),
   s('gradient', 'Linear gradient', 'Smooth colour blend', 'background: linear-gradient($1);'),
@@ -244,38 +283,31 @@ const CSS_SNIPPETS: readonly Snippet[] = [
   s('bgsize', 'background-size', 'Image sizing', 'background-size: $1;'),
   s('bgpos', 'background-position', 'Image placement', 'background-position: $1;'),
   s('bgrepeat', 'background-repeat', 'Tile control', 'background-repeat: $1;'),
-  s('opacity', 'opacity', 'Transparency', 'opacity: $1;'),
 
   // Motion and effects
   s('trans', 'transition', 'Animate changes', 'transition: $1;'),
-  s('transform', 'transform', 'Move / scale / rotate', 'transform: $1;'),
   s('rotate', 'Rotate', 'Turn an element', 'transform: rotate($1);'),
   s('scale', 'Scale', 'Grow or shrink', 'transform: scale($1);'),
   s('translate', 'Move', 'Shift an element', 'transform: translate($1);'),
   s('animation', 'animation', 'Run a keyframe set', 'animation: $1;'),
   s('keyframes', '@keyframes', 'Animation steps',
     '@keyframes $1 {\n  from {\n    $2\n  }\n  to {\n    $3\n  }\n}'),
-  s('filter', 'filter', 'Blur, tint, grey', 'filter: $1;'),
   s('blur', 'Blur', 'Out of focus look', 'filter: blur($1);'),
   s('backdrop', 'Backdrop blur', 'Frosted glass', 'backdrop-filter: blur($1);'),
   s('clippath', 'clip-path', 'Cut the shape', 'clip-path: $1;'),
   s('mixblend', 'mix-blend-mode', 'Blend with below', 'mix-blend-mode: $1;'),
-  s('visibility', 'visibility', 'Hide but keep space', 'visibility: $1;'),
   s('pointerevents', 'pointer-events', 'Click through', 'pointer-events: $1;'),
-  s('cursor', 'cursor', 'Pointer style', 'cursor: $1;'),
   s('willchange', 'will-change', 'Hint for animation', 'will-change: $1;'),
 
   // CSS language tools
   s('media', '@media', 'Responsive rule', '@media (max-width: $1) {\n  $2\n}'),
   s('import', '@import', 'Load another file', '@import url("$1");'),
-  s('var', 'var()', 'Read a variable', 'var(--$1)'),
-  s('calc', 'calc()', 'Do maths', 'calc($1)'),
-  s('clamp', 'clamp()', 'Bounded value', 'clamp($1, $2, $3)'),
   s('reset', 'Box reset', 'Universal box-sizing',
     '*,\n*::before,\n*::after {\n  box-sizing: border-box;\n}'),
 ];
 
-const JS_SNIPPETS: readonly Snippet[] = [
+/** Shortcuts kept hand-written because they read better than a bare method. */
+const JS_COMPONENT_SNIPPETS: readonly Snippet[] = [
   // Output
   s('log', 'console.log', 'Print a value', 'console.log($1);'),
   s('warn', 'console.warn', 'Print a warning', 'console.warn($1);'),
@@ -325,7 +357,8 @@ const JS_SNIPPETS: readonly Snippet[] = [
   // Arrays
   s('map', 'map', 'Transform an array', '$1.map((item) => $2)'),
   s('filter', 'filter', 'Keep some items', '$1.filter((item) => $2)'),
-  s('reduce', 'reduce', 'Fold into one value', '$1.reduce((accumulator, item) => accumulator, $2)'),
+  s('reduce', 'reduce', 'Fold into one value',
+    '$1.reduce((accumulator, item) => accumulator, $2)'),
   s('find', 'find', 'First match', '$1.find((item) => $2)'),
   s('findindex', 'findIndex', 'Index of first match', '$1.findIndex((item) => $2)'),
   s('some', 'some', 'Any item matches?', '$1.some((item) => $2)'),
@@ -353,7 +386,6 @@ const JS_SNIPPETS: readonly Snippet[] = [
   s('upper', 'toUpperCase', 'Capital letters', '$1.toUpperCase()'),
   s('startswith', 'startsWith', 'Begins with?', '$1.startsWith($2)'),
   s('endswith', 'endsWith', 'Ends with?', '$1.endsWith($2)'),
-  s('repeat', 'repeat', 'Copy many times', '$1.repeat($2)'),
   s('padstart', 'padStart', 'Fill the front', '$1.padStart($2, $3)'),
   s('match', 'match', 'Regex search', '$1.match($2)'),
   s('number', 'Number', 'Text to number', 'Number($1)'),
@@ -373,7 +405,7 @@ const JS_SNIPPETS: readonly Snippet[] = [
   s('classremove', 'classList.remove', 'Drop a class', "$1.classList.remove('$2');"),
   s('classtoggle', 'classList.toggle', 'Flip a class', "$1.classList.toggle('$2');"),
   s('style', 'element.style', 'Set one style', "$1.style.$2 = $3;"),
-  s('dataset', 'dataset', 'Read a data attribute', "$1.dataset.$2"),
+  s('dataset', 'dataset', 'Read a data attribute', '$1.dataset.$2'),
   s('on', 'addEventListener', 'React to an event',
     "$1.addEventListener('$2', (event) => {\n  $3\n});"),
   s('off', 'removeEventListener', 'Stop listening', "$1.removeEventListener('$2', $3);"),
@@ -386,7 +418,8 @@ const JS_SNIPPETS: readonly Snippet[] = [
   s('click', 'click', 'Tap or click', "$1.addEventListener('click', (event) => {\n  $2\n});"),
   s('input', 'input', 'Every keystroke', "$1.addEventListener('input', (event) => {\n  $2\n});"),
   s('change', 'change', 'Value committed', "$1.addEventListener('change', (event) => {\n  $2\n});"),
-  s('submit', 'submit', 'Form sent', "$1.addEventListener('submit', (event) => {\n  event.preventDefault();\n  $2\n});"),
+  s('submit', 'submit', 'Form sent',
+    "$1.addEventListener('submit', (event) => {\n  event.preventDefault();\n  $2\n});"),
   s('keydown', 'keydown', 'Key pressed', "$1.addEventListener('keydown', (event) => {\n  $2\n});"),
   s('keyup', 'keyup', 'Key released', "$1.addEventListener('keyup', (event) => {\n  $2\n});"),
   s('focus', 'focus', 'Element focused', "$1.addEventListener('focus', () => {\n  $2\n});"),
@@ -436,10 +469,26 @@ const JS_SNIPPETS: readonly Snippet[] = [
   s('objectentries', 'Object.entries', 'List key + value', 'Object.entries($1)'),
 ];
 
+/**
+ * Built last so the hand-written lists above win any shared trigger, and so
+ * the generated element lists stay readable at the top of the file.
+ */
 const SNIPPETS: Record<SnippetLanguage, readonly Snippet[]> = {
-  html: HTML_SNIPPETS,
-  css: CSS_SNIPPETS,
-  js: JS_SNIPPETS,
+  // Every element first, so an element name always beats a lookalike shortcut.
+  html: uniqueByTrigger([
+    ...tagSnippets(HTML_TAG_DEFINITIONS),
+    ...HTML_VARIANT_SNIPPETS,
+    ...tagSnippets(SVG_TAG_DEFINITIONS),
+  ]),
+  css: uniqueByTrigger([
+    ...CSS_COMPONENT_SNIPPETS,
+    ...catalogSnippets(CSS_CATALOG),
+  ]),
+  js: uniqueByTrigger([
+    ...JS_COMPONENT_SNIPPETS,
+    ...catalogSnippets(JS_CATALOG),
+  ]),
+  svg: uniqueByTrigger([...tagSnippets(SVG_TAG_DEFINITIONS)]),
 };
 
 /** Every shortcut for a language, used by the settings cheat sheet. */
@@ -456,6 +505,8 @@ export function languageForPath(path: string): SnippetLanguage | null {
       return 'css';
     case '.js':
       return 'js';
+    case '.svg':
+      return 'svg';
     default:
       return null;
   }
@@ -477,6 +528,19 @@ export function readToken(value: string, caret: number): TokenAtCaret | null {
 }
 
 /**
+ * True when only whitespace sits between the start of the line and the token.
+ *
+ * This is the guard that keeps prose safe: with hundreds of shortcuts, plenty
+ * of ordinary words (`code`, `time`, `section`) are finished shortcuts too, so
+ * Enter is only allowed to expand one when the word opens its line.
+ */
+export function tokenStartsLine(value: string, tokenStart: number): boolean {
+  const position = Math.max(0, Math.min(tokenStart, value.length));
+  const lineStart = value.lastIndexOf('\n', position - 1) + 1;
+  return /^[ \t]*$/.test(value.slice(lineStart, position));
+}
+
+/**
  * Shortcuts for the word under the caret, best match first.
  *
  * A single letter only ever matches a single-letter shortcut, so ordinary
@@ -490,7 +554,8 @@ export function findSuggestions(language: SnippetLanguage, rawToken: string): Sn
 
   const pool = SNIPPETS[language];
   const singleLetterWord = /^[a-z0-9]$/.test(token);
-  const abbreviation = language === 'html' ? buildAbbreviation(token) : null;
+  const abbreviation =
+    language === 'html' || language === 'svg' ? buildAbbreviation(rawToken, language) : null;
   const exactPool = pool.some((snippet) => snippet.trigger.toLowerCase() === token);
 
   if (singleLetterWord && !exactPool && !abbreviation) {
@@ -527,11 +592,15 @@ export function findSuggestions(language: SnippetLanguage, rawToken: string): Sn
  * shortcut. Returns null when the word is not a known tag, which is what keeps
  * ordinary prose from being treated as markup.
  */
-export function buildAbbreviation(token: string): Snippet | null {
+export function buildAbbreviation(
+  token: string,
+  language: SnippetLanguage = 'html',
+): Snippet | null {
   if (!/[A-Za-z]/.test(token) || !/^[A-Za-z.#>]/.test(token)) {
     return null;
   }
 
+  const known = language === 'svg' ? SVG_TAG_NAMES : ALL_TAG_NAMES;
   const parts = token.split('>');
   if (parts.length > 6) {
     return null;
@@ -539,7 +608,7 @@ export function buildAbbreviation(token: string): Snippet | null {
 
   const nodes: AbbreviationNode[] = [];
   for (const part of parts) {
-    const node = parseAbbreviationNode(part);
+    const node = parseAbbreviationNode(part, known);
     if (!node) {
       return null;
     }
@@ -570,10 +639,8 @@ export function indentAfterEnter(value: string, caret: number): string {
   return `\n${indent}${opensBlock ? '  ' : ''}`;
 }
 
-/**
- * Replaces the token with the shortcut body, indents every line after the
- * first to the current line, and reports where the caret should land.
- */
+/** Replaces the token with the shortcut body, indents every line after the
+ * first to the current line, and reports where the caret should land. */
 export function expandSnippet(snippet: Snippet, context: TokenAtCaret): SnippetExpansion {
   let text = '';
   let caret: number | null = null;
@@ -623,14 +690,16 @@ interface AbbreviationNode {
   readonly id: string | null;
 }
 
-function parseAbbreviationNode(part: string): AbbreviationNode | null {
+function parseAbbreviationNode(part: string, known: ReadonlySet<string>): AbbreviationNode | null {
   const match = /^([A-Za-z][A-Za-z0-9-]*)?((?:[.#][A-Za-z0-9_-]+)*)$/.exec(part);
   if (!match) {
     return null;
   }
 
-  const tag = (match[1] ?? 'div').toLowerCase();
-  if (!HTML_TAGS.has(tag)) {
+  const written = match[1];
+  const tag = written ?? 'div';
+  // SVG elements keep their camel case, so accept both spellings.
+  if (!known.has(tag) && !known.has(tag.toLowerCase())) {
     return null;
   }
 
@@ -669,7 +738,7 @@ function renderAbbreviation(nodes: readonly AbbreviationNode[]): string {
     const pad = '  '.repeat(depth);
     const attributes = renderAttributes(node);
 
-    if (VOID_TAGS.has(node.tag)) {
+    if (CHILDLESS_TAGS.has(node.tag) || CHILDLESS_TAGS.has(node.tag.toLowerCase())) {
       return `${pad}<${node.tag}${attributes} />$1`;
     }
 
@@ -687,7 +756,7 @@ function renderAbbreviation(nodes: readonly AbbreviationNode[]): string {
 }
 
 function previewTag(node: AbbreviationNode): string {
-  if (VOID_TAGS.has(node.tag)) {
+  if (CHILDLESS_TAGS.has(node.tag) || CHILDLESS_TAGS.has(node.tag.toLowerCase())) {
     return `<${node.tag}${renderAttributes(node)} />`;
   }
   return `<${node.tag}${renderAttributes(node)}>`;

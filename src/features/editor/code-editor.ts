@@ -15,6 +15,7 @@ import {
   indentAfterEnter,
   languageForPath,
   readToken,
+  tokenStartsLine,
   type SnippetLanguage,
 } from './snippets';
 
@@ -66,6 +67,7 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
     html: 'HTML',
     css: 'CSS',
     js: 'JS',
+    svg: 'SVG',
   };
 
   let activeFileId: string | null = null;
@@ -281,7 +283,9 @@ export function mountCodeEditor({ section, store }: CodeEditorOptions): CodeEdit
       if (wantsNewLine) {
         event.preventDefault();
 
-        if (pending && (pending.exact || explicitChoice)) {
+        const canExpandOnEnter =
+          pending && (explicitChoice || (pending.exact && tokenStartsLine(textarea.value, pending.tokenStart)));
+        if (canExpandOnEnter) {
           popup.accept();
           return;
         }
