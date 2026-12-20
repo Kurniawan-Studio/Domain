@@ -45,6 +45,23 @@ Phase 2 adds the hidden engine and the security hardening while keeping the inte
 
 The AI integration, execution plans, diff review, and ZIP export are intentionally deferred to later phases.
 
+## Information-first Feed & Buku (`?view=feed`)
+
+Open `?view=feed` (or tap the 📰 button in the editor header) for the
+social learning experience: a **Feed** of useful posts and a **Book**
+library for structured learning. Ranking is done by a deterministic Rust
+engine (`backend/src/recommendation/`) — transparent weighted scoring over
+relevance, quality, freshness, learning value, credibility, and explicit
+feedback, with spam/bait penalties, diversity reranking, and a fair chance
+for new creators. Likes/popularity never count as quality. Every item
+shows *why* it was recommended, and weak-evidence items say so honestly.
+
+- API: `GET /api/feed`, `POST /api/feed`, `GET /api/books`
+- Schema: `backend/migrations/0002_social_feed.sql`
+- Architecture + evaluation baseline: [`docs/RECOMMENDATION.md`](./docs/RECOMMENDATION.md)
+
+The editor remains the default landing page; the feed is purely additive.
+
 ## Project structure
 
 ```text

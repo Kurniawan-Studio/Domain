@@ -570,6 +570,12 @@ function createShellMarkup(): string {
           <span class="backend-status" data-backend-status data-state="checking">Checking</span>
           <span class="status-badge" data-status-badge data-state="loading">Loading</span>
           <span class="save-state" data-save-state data-state="saved"></span>
+          <a
+            class="icon-button"
+            href="?view=feed"
+            aria-label="Feed dan Buku"
+            title="Feed dan Buku"
+          >📰</a>
           <button
             class="icon-button"
             type="button"

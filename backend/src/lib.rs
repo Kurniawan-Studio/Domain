@@ -2,6 +2,7 @@ pub mod app;
 pub mod config;
 pub mod database;
 pub mod models;
+pub mod recommendation;
 pub mod security;
 
 use config::AppConfig;

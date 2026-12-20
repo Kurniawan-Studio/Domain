@@ -17,6 +17,14 @@ name = "config"
 path = "api/config.rs"
 
 [[bin]]
+name = "feed"
+path = "api/feed.rs"
+
+[[bin]]
+name = "books"
+path = "api/books.rs"
+
+[[bin]]
 name = "local-server"
 path = "backend/src/bin/local_server.rs"
 
