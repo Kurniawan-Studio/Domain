@@ -20,6 +20,13 @@
 - Tabel `ai_executions` di database sudah siap dipakai.
 - Custom domain opsional (domain.vercel.app sudah dipakai orang lain).
 
+## Aturan folder — JANGAN DICAMPUR (penting!)
+- Satu folder = satu proyek: Domain (editor) di `/root/projects`, DomainZ (Feed & Buku) di `/root/projects/DomainZ`.
+- Sesi OpenCode lain WAJIB dibuka di folder proyeknya sendiri. Dua proyek di satu folder = rusak (pernah kejadian Des 2026: editor ketimpa feed).
+- Repo GitHub terpisah: `Domain` = editor ini, `Domainz` = feed. Push hanya dari folder yang benar. Push dari folder yang salah bisa menimpa situs orang.
+- Sebelum mulai kerja: cek `git status` + `git log --oneline -5` dulu. Ada perubahan asing belum commit? JANGAN commit/overwrite — lapor ke user dulu.
+- Hasil pemisahan 21 Des 2026: versi campur aman di branch `backup-mixed-a27fd73` repo Domain; WIP sesi DomainZ tersimpan di stash repo ini + file `/root/DomainZ-wip.patch`.
+
 ## Fakta teknis penting
 - Token GitHub pernah diberikan user (sudah dipakai, TIDAK disimpan di config).
 - Connection string Neon ada di Vercel env `DATABASE_URL` (pooled).
