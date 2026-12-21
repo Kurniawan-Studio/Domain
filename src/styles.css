@@ -1169,6 +1169,16 @@ input:focus-visible {
   cursor: pointer;
 }
 
+.file-tab-delete {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
 /* Acode-style accessory keyboard above the status line. */
 .keybar {
   display: flex;

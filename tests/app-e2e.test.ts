@@ -190,4 +190,30 @@ describe('app end to end', () => {
     document.querySelector<HTMLButtonElement>('[data-language="html"]')!.click();
     expect(document.querySelectorAll('.shortcut-row').length).toBeGreaterThanOrEqual(45);
   }, 15_000);
+
+  it('the tab trash button deletes the open file from the Code page', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const { startApp } = await import('../src/app');
+    startApp(document.querySelector<HTMLElement>('#app')!);
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea[data-code-input]');
+    await waitFor(() => Boolean(textarea!.value.length > 0 && !textarea!.disabled));
+
+    document.querySelector<HTMLButtonElement>('[data-open-code]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-toggle-files]')!.click();
+    const drawer = document.querySelector<HTMLElement>('[data-files-drawer]')!;
+    expect(drawer.textContent).toContain('index.html');
+
+    document.querySelector<HTMLButtonElement>('[data-delete-tab]')!.click();
+    const dialog = document.querySelector<HTMLDialogElement>('[data-delete-dialog]')!;
+    expect(dialog.hasAttribute('open') || dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('index.html');
+
+    document.querySelector<HTMLButtonElement>('[data-delete-submit]')!.click();
+
+    await waitFor(() => !drawer.textContent!.includes('index.html'));
+    expect(drawer.textContent).toContain('styles.css');
+    // Still on the Code page with the next file selected, not stranded.
+    expect(document.querySelector<HTMLElement>('[data-code-panel]')!.hidden).toBe(false);
+  }, 15_000);
 });

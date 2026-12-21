@@ -125,7 +125,7 @@ export function mountFileExplorer({
     void handleRenameFile(elements, store);
   });
 
-  elements.deleteButton.addEventListener('click', () => {
+  const openDeleteDialog = (): void => {
     const selectedFile = getSelectedFile(store.getState());
     if (!selectedFile) {
       return;
@@ -133,10 +133,20 @@ export function mountFileExplorer({
 
     elements.deletePath.textContent = selectedFile.path;
     openDialog(elements.deleteDialog);
-  });
+  };
+
+  elements.deleteButton.addEventListener('click', openDeleteDialog);
+  root.querySelector<HTMLButtonElement>('[data-delete-tab]')
+    ?.addEventListener('click', openDeleteDialog);
 
   elements.deleteSubmit.addEventListener('click', () => {
-    void handleDeleteFile(elements, store);
+    void handleDeleteFile(elements, store).then(() => {
+      // Deleting the last file from the Code page would strand the user on a
+      // blank screen (every page hidden); send them back Home instead.
+      if (!store.getState().selectedFileId) {
+        setView('home');
+      }
+    });
   });
 
   elements.fileList.addEventListener('click', (event) => {
@@ -640,7 +650,7 @@ function createShellMarkup(): string {
         </aside>
 
         <main class="workspace" data-home-main aria-label="Halaman utama">
-          <div class="selected-heading home-heading">
+          <div class="selected-heading home-heading" hidden>
             <div class="file-type-badge" data-selected-file-type>HTML</div>
             <div>
               <h1 data-selected-file-title>No file selected</h1>
@@ -694,6 +704,7 @@ function createShellMarkup(): string {
               <span class="file-tab is-active">
                 <span class="file-tab-icon" data-file-tab-icon aria-hidden="true">HT</span>
                 <span class="file-tab-name" data-file-tab-name>index.html</span>
+                <button type="button" class="file-tab-delete" data-delete-tab aria-label="Hapus file ini" title="Hapus file ini">🗑</button>
                 <button type="button" class="file-tab-close" data-back-home aria-label="Tutup file, kembali ke halaman utama">×</button>
               </span>
             </div>
@@ -706,7 +717,7 @@ function createShellMarkup(): string {
                   Rename
                 </button>
                 <button class="button button--danger-quiet" type="button" data-delete-file disabled>
-                  Delete
+                  🗑 Hapus
                 </button>
               </div>
               <div class="file-list" data-file-list></div>
