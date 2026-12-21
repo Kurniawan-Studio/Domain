@@ -64,7 +64,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   const statusLine = requireElement<HTMLElement>(section, '[data-editor-status]');
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
   const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
-  const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
+  const subLine = requireElement<HTMLElement>(section, '[data-editor-sub]');
   const lineGutter = section.querySelector<HTMLElement>('[data-line-gutter]');
   const learnHost = learnSection ?? section;
   const learnList = learnHost.querySelector<HTMLElement>('[data-learn-list]');
@@ -187,6 +187,85 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
     }
   };
 
+  /** Acode-style accessory keys: keep the caret without leaving the editor. */
+  function moveCaretTo(position: number): void {
+    const target = Math.max(0, Math.min(position, textarea.value.length));
+    textarea.focus();
+    textarea.setSelectionRange(target, target);
+    paintLearnCurrent();
+  }
+
+  function moveCaretVertical(delta: number): void {
+    const value = textarea.value;
+    const pos = textarea.selectionStart;
+    const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+    const column = pos - lineStart;
+
+    if (delta < 0) {
+      if (lineStart === 0) {
+        return;
+      }
+      const prevEnd = lineStart - 1;
+      const prevStart = value.lastIndexOf('\n', prevEnd - 1) + 1;
+      moveCaretTo(Math.min(prevStart + column, prevEnd));
+      return;
+    }
+
+    const nextStart = value.indexOf('\n', pos) + 1;
+    if (nextStart === 0) {
+      return;
+    }
+    let nextEnd = value.indexOf('\n', nextStart);
+    if (nextEnd === -1) {
+      nextEnd = value.length;
+    }
+    moveCaretTo(Math.min(nextStart + column, nextEnd));
+  }
+
+  const keybarButtons = section.querySelectorAll<HTMLButtonElement>('[data-key-action]');
+  const readonlyButton = section.querySelector<HTMLButtonElement>('[data-toggle-readonly]');
+
+  const handleKeybar = (event: Event): void => {
+    // pointerdown + preventDefault keeps focus (and the caret) in the editor.
+    event.preventDefault();
+    const action = (event.currentTarget as HTMLButtonElement).dataset.keyAction;
+    switch (action) {
+      case 'tab':
+        if (!textarea.readOnly && !textarea.disabled) {
+          insertText('  ');
+        }
+        break;
+      case 'left':
+        moveCaretTo(textarea.selectionStart - 1);
+        break;
+      case 'right':
+        moveCaretTo(textarea.selectionStart + 1);
+        break;
+      case 'up':
+        moveCaretVertical(-1);
+        break;
+      case 'down':
+        moveCaretVertical(1);
+        break;
+      case 'save':
+        void autosave.flush().catch(() => undefined);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const handleReadonlyToggle = (): void => {
+    textarea.readOnly = !textarea.readOnly;
+    readonlyButton?.classList.toggle('is-active', textarea.readOnly);
+    readonlyButton?.setAttribute('aria-pressed', String(textarea.readOnly));
+    if (textarea.readOnly) {
+      pending = null;
+      explicitChoice = false;
+      popup.hide();
+    }
+  };
+
   /** Refreshes the beginner explanations for the code currently in the editor. */
   function paintLearn(): void {
     if (!learnList) {
@@ -279,11 +358,12 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
     return store.getState().selectedFileId;
   }
 
-  /** Keeps the path bar in step with the open file. */
+  /** Title shows the file name; the subtitle shows its folder + language. */
   function paintPath(path: string | null, language: SnippetLanguage | null): void {
-    setText(pathLine, path ?? 'no file open');
-    setText(langBadge, language ? LANGUAGE_LABELS[language] : '');
-    langBadge.hidden = !language;
+    const name = path ? (path.split('/').pop() ?? path) : null;
+    setText(pathLine, name ?? 'no file open');
+    const dir = path && path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    setText(subLine, language ? `${dir ? `${dir} · ` : ''}${LANGUAGE_LABELS[language]}` : '');
   }
 
   function buildAnchor(): SuggestAnchor | null {
@@ -312,7 +392,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
     const language = activeLanguage;
     const selectionIsCollapsed = textarea.selectionStart === textarea.selectionEnd;
 
-    if (!language || textarea.disabled || !selectionIsCollapsed) {
+    if (!language || textarea.disabled || textarea.readOnly || !selectionIsCollapsed) {
       pending = null;
       explicitChoice = false;
       popup.hide();
@@ -461,6 +541,10 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   textarea.addEventListener('input', handleInput);
   textarea.addEventListener('keydown', handleKeydown);
   textarea.addEventListener('scroll', handleTextareaScroll);
+  for (const button of keybarButtons) {
+    button.addEventListener('pointerdown', handleKeybar);
+  }
+  readonlyButton?.addEventListener('click', handleReadonlyToggle);
   learnAskForm?.addEventListener('submit', handleLearnAsk);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
@@ -538,6 +622,10 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       textarea.removeEventListener('input', handleInput);
       textarea.removeEventListener('keydown', handleKeydown);
       textarea.removeEventListener('scroll', handleTextareaScroll);
+      for (const button of keybarButtons) {
+        button.removeEventListener('pointerdown', handleKeybar);
+      }
+      readonlyButton?.removeEventListener('click', handleReadonlyToggle);
       learnAskForm?.removeEventListener('submit', handleLearnAsk);
       document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);

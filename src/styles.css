@@ -65,14 +65,14 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --surface: #131b17;
-  --surface-subtle: #0f1714;
-  --surface-muted: #1c2723;
-  --border: #233029;
-  --border-strong: #31423b;
-  --text: #ddede4;
-  --text-muted: #9fb5a9;
-  --text-faint: #74897e;
+  --surface: #171b23;
+  --surface-subtle: #12161e;
+  --surface-muted: #20242f;
+  --border: #262b36;
+  --border-strong: #333a47;
+  --text: #dde5f0;
+  --text-muted: #9aa7ba;
+  --text-faint: #6e7a8d;
   --primary: #178a4e;
   --primary-hover: #1aa35c;
   --primary-soft: #13351f;
@@ -83,8 +83,8 @@
   --success: #56e293;
   --success-soft: #13351f;
 
-  --app-bg: #0a100d;
-  --header-bg: rgb(13 20 17 / 94%);
+  --app-bg: #0d1015;
+  --header-bg: rgb(18 22 30 / 94%);
   --focus-ring: rgb(86 226 147 / 35%);
   --panel-shadow: rgb(0 0 0 / 45%);
   --card-shadow: rgb(0 0 0 / 40%);
@@ -95,8 +95,8 @@
   --banner-text: #ffb9bf;
   --ready-border: #1f4a35;
   --error-border: #5a2a31;
-  --editor-text: #d8e9df;
-  --editor-bg: #0a100d;
+  --editor-text: #dbe4f0;
+  --editor-bg: #141821;
   --editor-caret: #4ade80;
   --file-icon-text: #9fb5a9;
   --file-icon-bg: #1c2723;
@@ -799,7 +799,7 @@ input:focus-visible {
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
@@ -1088,6 +1088,96 @@ input:focus-visible {
   min-width: 0;
 }
 
+.page-file-sub {
+  max-width: 38vw;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Acode-style open-file tab strip under the top bar. */
+.file-tabs {
+  display: flex;
+  overflow-x: auto;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-top: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.file-tab.is-active {
+  border-top-color: var(--primary);
+  background: var(--editor-bg);
+  color: var(--text);
+}
+
+.file-tab-icon {
+  color: var(--primary-text);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.file-tab-close {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* Acode-style accessory keyboard above the status line. */
+.keybar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.keybar button {
+  flex: 0 0 auto;
+  min-width: 42px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.keybar button:active {
+  color: var(--primary-text);
+  border-color: var(--border-strong);
+}
+
+.keybar-spacer {
+  flex: 1;
+}
+
+.icon-button.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
 .page-bar {
   display: flex;
   align-items: center;
@@ -1191,7 +1281,7 @@ input:focus-visible {
 /* File drawer lives on the Code page only (toggled by the 📁 button). */
 .files-drawer {
   position: absolute;
-  top: calc(47px + env(safe-area-inset-top));
+  top: calc(84px + env(safe-area-inset-top));
   right: 0;
   left: 0;
   z-index: 6;

@@ -41,6 +41,8 @@ interface ExplorerElements {
   homeMain: HTMLElement;
   filesDrawer: HTMLElement;
   toggleFilesButton: HTMLButtonElement;
+  fileTabName: HTMLElement;
+  fileTabIcon: HTMLElement;
   selectedFileTitle: HTMLElement;
   selectedFilePath: HTMLElement;
   selectedFileType: HTMLElement;
@@ -310,6 +312,12 @@ function render(
   elements.selectedFileType.textContent = selectedFile
     ? getFileExtension(selectedFile.path).replace('.', '').toUpperCase()
     : '';
+  elements.fileTabName.textContent = selectedFile
+    ? (selectedFile.path.split('/').pop() ?? selectedFile.path)
+    : '—';
+  elements.fileTabIcon.textContent = selectedFile
+    ? getFileExtension(selectedFile.path).replace('.', '').slice(0, 2).toUpperCase()
+    : '';
 }
 
 function renderFileList(
@@ -544,6 +552,8 @@ function getElements(root: HTMLElement): ExplorerElements {
     homeMain: getElement(root, '[data-home-main]'),
     filesDrawer: getElement(root, '[data-files-drawer]'),
     toggleFilesButton: getElement(root, '[data-toggle-files]'),
+    fileTabName: getElement(root, '[data-file-tab-name]'),
+    fileTabIcon: getElement(root, '[data-file-tab-icon]'),
     selectedFileTitle: getElement(root, '[data-selected-file-title]'),
     selectedFilePath: getElement(root, '[data-selected-file-path]'),
     selectedFileType: getElement(root, '[data-selected-file-type]'),
@@ -670,14 +680,22 @@ function createShellMarkup(): string {
             <div class="page-bar">
               <button class="icon-button" type="button" data-back-home aria-label="Kembali ke halaman utama">←</button>
               <button class="icon-button" type="button" data-toggle-files aria-label="Daftar file" title="File">☰</button>
+              <button class="icon-button" type="button" data-toggle-readonly aria-label="Mode lihat saja" title="Mode lihat saja" aria-pressed="false">✎</button>
               <div class="page-title-block">
                 <span class="page-file-name" data-editor-path>—</span>
-                <span class="editor-lang" data-editor-lang></span>
+                <span class="page-file-sub" data-editor-sub></span>
               </div>
               <span class="page-spacer"></span>
               <button class="icon-button" type="button" data-undo aria-label="Undo" title="Undo" disabled>↶</button>
               <button class="icon-button" type="button" data-redo aria-label="Redo" title="Redo" disabled>↷</button>
               <button class="play-button" type="button" data-open-preview aria-label="Preview" title="Preview">▶</button>
+            </div>
+            <div class="file-tabs" aria-label="Tab file terbuka">
+              <span class="file-tab is-active">
+                <span class="file-tab-icon" data-file-tab-icon aria-hidden="true">HT</span>
+                <span class="file-tab-name" data-file-tab-name>index.html</span>
+                <button type="button" class="file-tab-close" data-back-home aria-label="Tutup file, kembali ke halaman utama">×</button>
+              </span>
             </div>
             <div class="files-drawer" data-files-drawer hidden>
               <div class="file-toolbar">
@@ -704,6 +722,15 @@ function createShellMarkup(): string {
                 autocorrect="off"
                 wrap="off"
               ></textarea>
+            </div>
+            <div class="keybar" aria-label="Tombol pintas editor">
+              <button type="button" data-key-action="tab" title="Tab">↹</button>
+              <button type="button" data-key-action="left" title="Kursor kiri">←</button>
+              <button type="button" data-key-action="up" title="Kursor atas">↑</button>
+              <button type="button" data-key-action="down" title="Kursor bawah">↓</button>
+              <button type="button" data-key-action="right" title="Kursor kanan">→</button>
+              <span class="keybar-spacer"></span>
+              <button type="button" data-key-action="save" title="Simpan sekarang">💾</button>
             </div>
             <div class="editor-status">
               <span data-editor-status></span>

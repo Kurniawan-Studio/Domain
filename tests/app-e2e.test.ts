@@ -138,6 +138,20 @@ describe('app end to end', () => {
     expect(drawer.textContent).toContain('index.html');
     expect(drawer.querySelector('[data-new-file]')).not.toBeNull();
 
+    // The tab strip mirrors the open file; ✎ flips read-only on and off.
+    expect(document.querySelector('[data-file-tab-name]')!.textContent).toContain('index.html');
+    document.querySelector<HTMLButtonElement>('[data-toggle-readonly]')!.click();
+    expect(textarea!.readOnly).toBe(true);
+    document.querySelector<HTMLButtonElement>('[data-toggle-readonly]')!.click();
+    expect(textarea!.readOnly).toBe(false);
+
+    // The Acode-style keybar inserts an indent at the caret.
+    const before = textarea!.value.length;
+    textarea!.setSelectionRange(0, 0);
+    document.querySelector<HTMLButtonElement>('[data-key-action="tab"]')!
+      .dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(textarea!.value.length).toBe(before + 2);
+
     document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
 
     const dialog = document.querySelector<HTMLDialogElement>('[data-settings-dialog]');
