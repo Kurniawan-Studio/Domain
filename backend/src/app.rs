@@ -1,20 +1,8 @@
-use std::collections::HashMap;
-
-use axum::{
-    Json, Router,
-    extract::{Query, State},
-    http::StatusCode,
-    routing::get,
-};
-use serde::Deserialize;
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 
 use crate::{
     AppState,
-    models::{BooksResponse, FeedResponse, HealthResponse, PublicConfigResponse},
-    recommendation::{
-        RecommendationEngine, demo, evaluation,
-        model::{Book, Post, UserProfile},
-    },
+    models::{HealthResponse, PublicConfigResponse},
     security::{self, RateLimiter},
 };
 
@@ -31,8 +19,6 @@ fn routes(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/config", get(public_config))
-        .route("/api/feed", get(feed_demo).post(feed_custom))
-        .route("/api/books", get(books_demo))
         .with_state(state)
 }
 
@@ -41,26 +27,6 @@ pub fn health_router(state: AppState) -> Router {
         Router::new()
             .route("/health", get(health))
             .route("/api/health", get(health))
-            .with_state(state),
-        RateLimiter::from_env(),
-    )
-}
-
-pub fn feed_router(state: AppState) -> Router {
-    security::apply_security_layers(
-        Router::new()
-            .route("/feed", get(feed_demo).post(feed_custom))
-            .route("/api/feed", get(feed_demo).post(feed_custom))
-            .with_state(state),
-        RateLimiter::from_env(),
-    )
-}
-
-pub fn books_router(state: AppState) -> Router {
-    security::apply_security_layers(
-        Router::new()
-            .route("/books", get(books_demo))
-            .route("/api/books", get(books_demo))
             .with_state(state),
         RateLimiter::from_env(),
     )
@@ -100,138 +66,8 @@ async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRespon
     Json(PublicConfigResponse {
         database_configured: state.database.is_configured(),
         ai_configured: state.ai_configured,
-        features: vec![
-            "health",
-            "neon-ready",
-            "local-project-foundation",
-            "feed",
-            "books",
-        ],
+        features: vec!["health", "neon-ready", "local-project-foundation"],
     })
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-fn parse_limit(query: &HashMap<String, String>) -> Result<usize, crate::recommendation::RecoError> {
-    match query.get("limit") {
-        None => Ok(10),
-        Some(raw) => match raw.parse::<usize>() {
-            Ok(n) if (1..=50).contains(&n) => Ok(n),
-            _ => Err(crate::recommendation::RecoError::InvalidInput(
-                "limit must be between 1 and 50".into(),
-            )),
-        },
-    }
-}
-
-fn reco_error(err: crate::recommendation::RecoError) -> (StatusCode, Json<serde_json::Value>) {
-    (
-        StatusCode::UNPROCESSABLE_ENTITY,
-        Json(serde_json::json!({ "error": err.to_string() })),
-    )
-}
-
-/// `GET /api/feed?profile=student|researcher|cold&limit=10`
-/// Ranks the built-in demo dataset with the Rust engine.
-async fn feed_demo(
-    Query(query): Query<HashMap<String, String>>,
-) -> Result<Json<FeedResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let profile_name = query.get("profile").map_or("student", String::as_str);
-    let profile = demo::demo_profile(profile_name);
-    let now = now_ms();
-    let limit = parse_limit(&query).map_err(reco_error)?;
-    let engine = RecommendationEngine::default();
-    let items = engine
-        .rank_posts(&profile, &demo::demo_posts(now), now, limit)
-        .map_err(reco_error)?;
-    let metrics = evaluation::evaluate(&items);
-    Ok(Json(FeedResponse {
-        engine: "rust-weighted-v1",
-        cold_start: profile.is_cold_start(),
-        items,
-        metrics,
-    }))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct FeedRequest {
-    #[serde(default)]
-    pub profile: UserProfile,
-    /// Candidate posts. Empty/absent means "rank the demo dataset".
-    #[serde(default)]
-    pub posts: Vec<Post>,
-    #[serde(default)]
-    pub limit: Option<usize>,
-    /// Epoch ms "now" for reproducible ranking; defaults to server time.
-    #[serde(default)]
-    pub now_ms: Option<i64>,
-}
-
-/// `POST /api/feed` — the main app sends its candidate posts + reader
-/// profile to the Rust engine and gets back a ranked, explained feed.
-/// This is the service boundary: the engine never touches the database.
-async fn feed_custom(
-    Json(request): Json<FeedRequest>,
-) -> Result<Json<FeedResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let now = request.now_ms.unwrap_or_else(now_ms);
-    let limit = request.limit.unwrap_or(10);
-    if !(1..=50).contains(&limit) {
-        return Err(reco_error(crate::recommendation::RecoError::InvalidInput(
-            "limit must be between 1 and 50".into(),
-        )));
-    }
-    let posts = if request.posts.is_empty() {
-        demo::demo_posts(now)
-    } else {
-        request.posts
-    };
-    let engine = RecommendationEngine::default();
-    let items = engine
-        .rank_posts(&request.profile, &posts, now, limit)
-        .map_err(reco_error)?;
-    let metrics = evaluation::evaluate(&items);
-    Ok(Json(FeedResponse {
-        engine: "rust-weighted-v1",
-        cold_start: request.profile.is_cold_start(),
-        items,
-        metrics,
-    }))
-}
-
-/// `GET /api/books?profile=student&limit=10` — the learning library,
-/// ranked by relevance, quality, learning value, and credibility.
-async fn books_demo(
-    Query(query): Query<HashMap<String, String>>,
-) -> Result<Json<BooksResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let profile_name = query.get("profile").map_or("student", String::as_str);
-    let profile = demo::demo_profile(profile_name);
-    let now = now_ms();
-    let limit = parse_limit(&query).map_err(reco_error)?;
-    let engine = RecommendationEngine::default();
-    let items = engine
-        .rank_books(&profile, &demo::demo_books(now), now, limit)
-        .map_err(reco_error)?;
-    Ok(Json(BooksResponse {
-        engine: "rust-weighted-v1",
-        cold_start: profile.is_cold_start(),
-        items,
-    }))
-}
-
-/// POST body for ranking caller-supplied books (kept for symmetry with
-/// the feed; the demo endpoint above is what the UI uses today).
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-pub struct BooksRequest {
-    #[serde(default)]
-    pub profile: UserProfile,
-    #[serde(default)]
-    pub books: Vec<Book>,
 }
 
 #[cfg(test)]
