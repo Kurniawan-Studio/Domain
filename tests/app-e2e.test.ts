@@ -8,7 +8,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
  */
 describe('app end to end', () => {
   beforeAll(() => {
-    GlobalRegistrator.register();
+    // These tests exercise the editor, which now lives at ?view=editor
+    // (the default landing page is the Feed & Buku learning experience).
+    GlobalRegistrator.register({ url: 'http://localhost/?view=editor' });
     document.body.innerHTML = '<div id="app"></div>';
   });
 

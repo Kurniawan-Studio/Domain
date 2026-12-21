@@ -229,23 +229,24 @@ export function mountFeedPage(root: HTMLElement): void {
   const header = el('header', 'feed-header');
   const back = document.createElement('a');
   back.className = 'feed-back';
-  back.textContent = '← Kembali ke Editor';
-  back.href = './';
+  back.textContent = '← Ke Editor Kode';
+  back.href = '?view=editor';
   const titleWrap = el('div');
   titleWrap.append(
     el('h1', 'feed-title', 'Feed & Buku'),
-    el('p', 'feed-subtitle', 'Informasi berguna > belajar > penemuan sehat. Suka yang viral tidak membuat konten jadi berkualitas.'),
+    el('p', 'feed-subtitle', 'Materi dipilih sesuai level dan minatmu. Informasi berguna > belajar > penemuan sehat — suka yang viral tidak membuat konten jadi berkualitas.'),
   );
-  const profileLabel = el('label', 'feed-profile-label', 'Saya adalah: ');
+  const profileLabel = el('label', 'feed-profile-label', 'Level saya: ');
   const profileSelect = document.createElement('select');
   profileSelect.className = 'feed-profile-select';
   profileSelect.setAttribute('aria-label', 'Jenis pembaca');
-  for (const [value, label] of [['student', 'Pelajar'], ['cold', 'Baru di sini'], ['researcher', 'Peneliti']] as Array<[ProfileName, string]>) {
+  for (const [value, label] of [['cold', 'Pemula (baru mulai)'], ['student', 'Pelajar'], ['researcher', 'Lanjutan (peneliti)']] as Array<[ProfileName, string]>) {
     const option = document.createElement('option');
     option.value = value;
     option.textContent = label;
     profileSelect.append(option);
   }
+  profileSelect.value = profile;
   profileLabel.append(profileSelect);
   header.append(back, titleWrap, profileLabel);
 

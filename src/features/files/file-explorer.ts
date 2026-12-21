@@ -17,7 +17,7 @@ export interface FileExplorerController {
   destroy(): void;
 }
 
-type WorkspaceView = 'code' | 'preview' | 'learn';
+type WorkspaceView = 'home' | 'code' | 'preview' | 'learn';
 
 interface ExplorerElements {
   statusBadge: HTMLElement;
