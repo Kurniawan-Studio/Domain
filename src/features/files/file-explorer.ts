@@ -39,6 +39,8 @@ interface ExplorerElements {
   openLearnButton: HTMLButtonElement;
   openPreviewButton: HTMLButtonElement;
   homeMain: HTMLElement;
+  filesDrawer: HTMLElement;
+  toggleFilesButton: HTMLButtonElement;
   selectedFileTitle: HTMLElement;
   selectedFilePath: HTMLElement;
   selectedFileType: HTMLElement;
@@ -170,6 +172,16 @@ export function mountFileExplorer({
 
   elements.dismissErrorButton.addEventListener('click', () => {
     store.clearError();
+  });
+
+  // The file drawer lives on the Code page: picking a file closes it.
+  elements.toggleFilesButton.addEventListener('click', () => {
+    elements.filesDrawer.hidden = !elements.filesDrawer.hidden;
+  });
+  elements.fileList.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement).closest('button[data-file-id]')) {
+      elements.filesDrawer.hidden = true;
+    }
   });
 
   const handleDialogClose = (event: Event): void => {
@@ -530,6 +542,8 @@ function getElements(root: HTMLElement): ExplorerElements {
     openLearnButton: getElement(root, '[data-open-learn]'),
     openPreviewButton: getElement(root, '[data-open-preview]'),
     homeMain: getElement(root, '[data-home-main]'),
+    filesDrawer: getElement(root, '[data-files-drawer]'),
+    toggleFilesButton: getElement(root, '[data-toggle-files]'),
     selectedFileTitle: getElement(root, '[data-selected-file-title]'),
     selectedFilePath: getElement(root, '[data-selected-file-path]'),
     selectedFileType: getElement(root, '[data-selected-file-type]'),
@@ -609,20 +623,6 @@ function createShellMarkup(): string {
             </div>
           </div>
 
-          <div class="file-toolbar">
-            <button class="button button--primary" type="button" data-new-file>
-              <span aria-hidden="true">＋</span> New file
-            </button>
-            <button class="button button--quiet" type="button" data-rename-file disabled>
-              Rename
-            </button>
-            <button class="button button--danger-quiet" type="button" data-delete-file disabled>
-              Delete
-            </button>
-          </div>
-
-          <div class="file-list" data-file-list></div>
-
           <div class="phase-note">
             <strong>Autosave</strong>
             <span>Everything you change is saved on this device automatically.</span>
@@ -670,9 +670,24 @@ function createShellMarkup(): string {
             <div class="page-bar">
               <button class="icon-button" type="button" data-back-home aria-label="Kembali ke halaman utama">←</button>
               <span class="page-title">Code</span>
+              <button class="icon-button" type="button" data-toggle-files aria-label="Daftar file" title="File">📁</button>
               <button class="icon-button" type="button" data-undo aria-label="Undo" title="Undo" disabled>↶</button>
               <button class="icon-button" type="button" data-redo aria-label="Redo" title="Redo" disabled>↷</button>
               <button class="play-button" type="button" data-open-preview aria-label="Preview" title="Preview">▶</button>
+            </div>
+            <div class="files-drawer" data-files-drawer hidden>
+              <div class="file-toolbar">
+                <button class="button button--primary" type="button" data-new-file>
+                  <span aria-hidden="true">＋</span> New file
+                </button>
+                <button class="button button--quiet" type="button" data-rename-file disabled>
+                  Rename
+                </button>
+                <button class="button button--danger-quiet" type="button" data-delete-file disabled>
+                  Delete
+                </button>
+              </div>
+              <div class="file-list" data-file-list></div>
             </div>
             <div class="editor-pathbar">
               <span class="editor-path" data-editor-path>—</span>

@@ -124,6 +124,13 @@ describe('app end to end', () => {
     document.querySelector<HTMLButtonElement>('[data-back-code]')!.click();
     expect(document.querySelector<HTMLElement>('[data-code-panel]')!.hidden).toBe(false);
 
+    // Files live on the Code page now: the 📁 drawer lists them.
+    document.querySelector<HTMLButtonElement>('[data-toggle-files]')!.click();
+    const drawer = document.querySelector<HTMLElement>('[data-files-drawer]')!;
+    expect(drawer.hidden).toBe(false);
+    expect(drawer.textContent).toContain('index.html');
+    expect(drawer.querySelector('[data-new-file]')).not.toBeNull();
+
     document.querySelector<HTMLButtonElement>('[data-settings]')!.click();
 
     const dialog = document.querySelector<HTMLDialogElement>('[data-settings-dialog]');
