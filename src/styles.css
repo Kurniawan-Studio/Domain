@@ -799,7 +799,7 @@ input:focus-visible {
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
@@ -1039,6 +1039,53 @@ input:focus-visible {
 
 .page.code-panel {
   background: var(--surface);
+  /* The editor is a grid (bar / body / status); .page is flex, so win it back. */
+  display: grid;
+}
+
+.page-title-block {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  justify-items: start;
+}
+
+.page-file-name {
+  max-width: 38vw;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-spacer {
+  flex: 1;
+}
+
+.editor-body {
+  display: flex;
+  min-height: 0;
+}
+
+.line-gutter {
+  flex: 0 0 46px;
+  padding: 16px 8px 16px 0;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-faint);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: var(--editor-font-size);
+  line-height: 1.7;
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+}
+
+.editor-body textarea {
+  flex: 1;
+  min-width: 0;
 }
 
 .page-bar {
@@ -1058,19 +1105,16 @@ input:focus-visible {
 .play-button {
   width: 40px;
   height: 40px;
-  margin-left: auto;
   border: 0;
-  border-radius: 50%;
-  background: var(--primary);
-  color: #fff;
-  font-size: 15px;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 19px;
   line-height: 1;
   cursor: pointer;
-  box-shadow: 0 4px 12px var(--popup-shadow);
 }
 
 .play-button:active {
-  background: var(--primary-hover);
+  color: var(--primary-hover);
 }
 
 .preview-panel.page iframe {
@@ -1094,6 +1138,7 @@ input:focus-visible {
 
 .home-menus {
   display: grid;
+  align-content: start;
   gap: 12px;
   padding: 12px 14px 14px;
 }

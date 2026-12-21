@@ -87,6 +87,13 @@ describe('app end to end', () => {
 
     expect(document.querySelector('.brand')!.textContent).toContain('Domain');
 
+    // The line-number gutter counts the editor's lines.
+    textarea!.value = '<body>\n<p>satu</p>\n<p>dua</p>';
+    textarea!.setSelectionRange(0, 0);
+    textarea!.dispatchEvent(new Event('input', { bubbles: true }));
+    const gutter = document.querySelector<HTMLElement>('[data-line-gutter]')!;
+    expect(Number(gutter.textContent!.trim().split('\n').pop())).toBe(3);
+
     // The path bar names the file that is open.
     const path = document.querySelector<HTMLElement>('[data-editor-path]');
     expect(path!.textContent).toContain('index.html');

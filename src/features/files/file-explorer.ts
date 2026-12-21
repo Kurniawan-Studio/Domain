@@ -669,8 +669,12 @@ function createShellMarkup(): string {
 
             <div class="page-bar">
               <button class="icon-button" type="button" data-back-home aria-label="Kembali ke halaman utama">←</button>
-              <span class="page-title">Code</span>
-              <button class="icon-button" type="button" data-toggle-files aria-label="Daftar file" title="File">📁</button>
+              <button class="icon-button" type="button" data-toggle-files aria-label="Daftar file" title="File">☰</button>
+              <div class="page-title-block">
+                <span class="page-file-name" data-editor-path>—</span>
+                <span class="editor-lang" data-editor-lang></span>
+              </div>
+              <span class="page-spacer"></span>
               <button class="icon-button" type="button" data-undo aria-label="Undo" title="Undo" disabled>↶</button>
               <button class="icon-button" type="button" data-redo aria-label="Redo" title="Redo" disabled>↷</button>
               <button class="play-button" type="button" data-open-preview aria-label="Preview" title="Preview">▶</button>
@@ -689,19 +693,18 @@ function createShellMarkup(): string {
               </div>
               <div class="file-list" data-file-list></div>
             </div>
-            <div class="editor-pathbar">
-              <span class="editor-path" data-editor-path>—</span>
-              <span class="editor-lang" data-editor-lang></span>
+            <div class="editor-body">
+              <div class="line-gutter" data-line-gutter aria-hidden="true"></div>
+              <textarea
+                data-code-input
+                aria-label="File contents"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                wrap="off"
+              ></textarea>
             </div>
-            <textarea
-              data-code-input
-              aria-label="File contents"
-              spellcheck="false"
-              autocapitalize="off"
-              autocomplete="off"
-              autocorrect="off"
-              wrap="off"
-            ></textarea>
             <div class="editor-status">
               <span data-editor-status></span>
               <span data-char-count></span>

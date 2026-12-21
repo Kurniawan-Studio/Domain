@@ -65,6 +65,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   const countLine = requireElement<HTMLElement>(section, '[data-char-count]');
   const pathLine = requireElement<HTMLElement>(section, '[data-editor-path]');
   const langBadge = requireElement<HTMLElement>(section, '[data-editor-lang]');
+  const lineGutter = section.querySelector<HTMLElement>('[data-line-gutter]');
   const learnHost = learnSection ?? section;
   const learnList = learnHost.querySelector<HTMLElement>('[data-learn-list]');
   const learnCurrent = learnHost.querySelector<HTMLElement>('[data-learn-current]');
@@ -161,7 +162,30 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       `${units.toLocaleString()} ${units === 1 ? 'character' : 'characters'}`,
     );
     countLine.dataset.state = units > PROJECT_LIMITS.maxFileUnits ? 'over' : 'normal';
+    paintGutter();
   }
+
+  /** Line numbers in the gutter, like Acode. Capped so huge pastes stay cheap. */
+  function paintGutter(): void {
+    if (!lineGutter) {
+      return;
+    }
+    const total = Math.min(textarea.value.split('\n').length, 5000);
+    let text = '';
+    for (let line = 1; line <= total; line += 1) {
+      text += `${line}\n`;
+    }
+    if (lineGutter.textContent !== text) {
+      lineGutter.textContent = text;
+    }
+    lineGutter.scrollTop = textarea.scrollTop;
+  }
+
+  const handleTextareaScroll = (): void => {
+    if (lineGutter) {
+      lineGutter.scrollTop = textarea.scrollTop;
+    }
+  };
 
   /** Refreshes the beginner explanations for the code currently in the editor. */
   function paintLearn(): void {
@@ -425,6 +449,10 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   function syncWrap(wordWrap: boolean): void {
     textarea.wrap = wordWrap ? 'soft' : 'off';
     textarea.dataset.wrap = wordWrap ? 'on' : 'off';
+    // Wrapped lines have no single number, so the gutter would only mislead.
+    if (lineGutter) {
+      lineGutter.style.display = wordWrap ? 'none' : '';
+    }
   }
 
   syncWrap(getSettings().wordWrap);
@@ -432,6 +460,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
 
   textarea.addEventListener('input', handleInput);
   textarea.addEventListener('keydown', handleKeydown);
+  textarea.addEventListener('scroll', handleTextareaScroll);
   learnAskForm?.addEventListener('submit', handleLearnAsk);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
@@ -508,6 +537,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       popup.destroy();
       textarea.removeEventListener('input', handleInput);
       textarea.removeEventListener('keydown', handleKeydown);
+      textarea.removeEventListener('scroll', handleTextareaScroll);
       learnAskForm?.removeEventListener('submit', handleLearnAsk);
       document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);
