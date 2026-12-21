@@ -31,6 +31,19 @@ const EMPTY_DOCUMENT = wrapPreviewDocument(
  */
 export function mountPreview({ section, store }: PreviewOptions): PreviewController {
   const frame = requireElement<HTMLIFrameElement>(section, 'iframe[data-preview-frame]');
+  const loading = section.querySelector<HTMLElement>('[data-preview-loading]');
+
+  function setLoading(show: boolean): void {
+    if (loading) {
+      loading.hidden = !show;
+    }
+  }
+
+  const handleFrameLoad = (): void => setLoading(false);
+  // Real iframes fire 'load'; minimal test doubles may not implement it.
+  if (typeof frame.addEventListener === 'function') {
+    frame.addEventListener('load', handleFrameLoad);
+  }
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let scheduledRevision = -1;
@@ -46,6 +59,7 @@ export function mountPreview({ section, store }: PreviewOptions): PreviewControl
       renderedRevision = -1;
       if (renderedDocument !== EMPTY_DOCUMENT) {
         renderedDocument = EMPTY_DOCUMENT;
+        setLoading(true);
         frame.srcdoc = EMPTY_DOCUMENT;
       }
       return;
@@ -67,6 +81,7 @@ export function mountPreview({ section, store }: PreviewOptions): PreviewControl
       renderedDocument = document_;
       renderedRevision = scheduledRevision;
       if (frame.srcdoc !== document_) {
+        setLoading(true);
         frame.srcdoc = document_;
       }
     } catch (error) {
@@ -76,6 +91,7 @@ export function mountPreview({ section, store }: PreviewOptions): PreviewControl
 
       renderedDocument = EMPTY_DOCUMENT;
       renderedRevision = scheduledRevision;
+      setLoading(true);
       frame.srcdoc = EMPTY_DOCUMENT;
     }
   }
@@ -133,6 +149,9 @@ export function mountPreview({ section, store }: PreviewOptions): PreviewControl
       renderNow();
     },
     destroy(): void {
+      if (typeof frame.removeEventListener === 'function') {
+        frame.removeEventListener('load', handleFrameLoad);
+      }
       unsubscribe();
       if (timer !== null) {
         clearTimeout(timer);

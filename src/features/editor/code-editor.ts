@@ -72,6 +72,8 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   const learnAnswer = learnHost.querySelector<HTMLElement>('[data-learn-answer]');
   const learnAskForm = learnHost.querySelector<HTMLFormElement>('[data-learn-ask-form]');
   const learnQuestion = learnHost.querySelector<HTMLInputElement>('[data-learn-question]');
+  const learnChips = learnHost.querySelector<HTMLElement>('[data-learn-chips]');
+  const learnCount = learnHost.querySelector<HTMLElement>('[data-learn-count]');
 
   const LANGUAGE_LABELS: Record<SnippetLanguage, string> = {
     html: 'HTML',
@@ -271,7 +273,8 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
     if (!learnList) {
       return;
     }
-    const items = explainCode(textarea.value, activeLanguage).map((item) => {
+    const explained = explainCode(textarea.value, activeLanguage);
+    const items = explained.map((item) => {
       const row = document.createElement('li');
       const topic = document.createElement('strong');
       topic.textContent = item.topic;
@@ -279,6 +282,29 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       return row;
     });
     learnList.replaceChildren(...items);
+
+    // Learning progress: how many concepts this file already uses.
+    if (learnCount) {
+      const hasCode = activeLanguage !== null && textarea.value.trim().length > 0;
+      learnCount.textContent = hasCode
+        ? `${explained.length} konsep terdeteksi di file ini${explained.length >= 3 ? ' — bagus, lanjutkan!' : ''}`
+        : '';
+      learnCount.hidden = learnCount.textContent.length === 0;
+    }
+
+    // Quick questions built from whatever this file actually contains.
+    if (learnChips) {
+      const chips = explained.slice(0, 5).map((item) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'learn-chip';
+        chip.dataset.learnChip = item.topic;
+        chip.textContent = item.topic;
+        return chip;
+      });
+      learnChips.replaceChildren(...chips);
+    }
+
     paintLearnCurrent();
   }
 
@@ -351,6 +377,15 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
 
   const handleLearnAsk = (event: Event): void => {
     event.preventDefault();
+    paintAnswer();
+  };
+
+  const handleLearnChip = (event: Event): void => {
+    const chip = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-learn-chip]');
+    if (!chip || !learnQuestion) {
+      return;
+    }
+    learnQuestion.value = chip.dataset.learnChip ?? '';
     paintAnswer();
   };
 
@@ -546,6 +581,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   }
   readonlyButton?.addEventListener('click', handleReadonlyToggle);
   learnAskForm?.addEventListener('submit', handleLearnAsk);
+  learnChips?.addEventListener('click', handleLearnChip);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
 
@@ -627,6 +663,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       }
       readonlyButton?.removeEventListener('click', handleReadonlyToggle);
       learnAskForm?.removeEventListener('submit', handleLearnAsk);
+      learnChips?.removeEventListener('click', handleLearnChip);
       document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);
     },

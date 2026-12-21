@@ -943,6 +943,36 @@ input:focus-visible {
   font-size: 11px;
 }
 
+.learn-count {
+  margin: 0;
+  padding: 0 13px 8px;
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.learn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 13px 10px;
+}
+
+.learn-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary-text);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.learn-chip:active {
+  background: var(--primary-soft);
+}
+
 .learn-current {
   margin: 0 13px 10px;
   padding: 9px 11px;
@@ -1207,9 +1237,52 @@ input:focus-visible {
   color: var(--primary-hover);
 }
 
-.preview-panel.page iframe {
+/* .preview-panel's own display:grid must not fight .page's flex column. */
+.page.preview-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-body {
+  position: relative;
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+
+.preview-body iframe {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.preview-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--editor-bg);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.preview-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: preview-spin 0.8s linear infinite;
+}
+
+@keyframes preview-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .learn-page.page {
@@ -1251,6 +1324,22 @@ input:focus-visible {
 .home-menu:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.home-menu--primary {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.home-menu-badge {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: 2px;
 }
 
 .home-menu-icon {

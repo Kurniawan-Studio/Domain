@@ -649,19 +649,19 @@ function createShellMarkup(): string {
           </div>
 
           <div class="home-menus">
+            <button type="button" class="home-menu home-menu--primary" data-open-learn>
+              <span class="home-menu-icon" aria-hidden="true">📖</span>
+              <span class="home-menu-text">
+                <strong>Belajar <span class="home-menu-badge">Fitur utama · v0.0.1</span></strong>
+                <small>Penjelasan dalam tiap baris kodemu + tanya bebas</small>
+              </span>
+              <span class="home-menu-arrow" aria-hidden="true">›</span>
+            </button>
             <button type="button" class="home-menu" data-open-code>
               <span class="home-menu-icon" aria-hidden="true">💻</span>
               <span class="home-menu-text">
                 <strong>Code</strong>
                 <small>Tulis & edit kode satu layar penuh</small>
-              </span>
-              <span class="home-menu-arrow" aria-hidden="true">›</span>
-            </button>
-            <button type="button" class="home-menu" data-open-learn>
-              <span class="home-menu-icon" aria-hidden="true">📖</span>
-              <span class="home-menu-text">
-                <strong>Belajar</strong>
-                <small>Penjelasan tiap baris kodemu + tanya bebas</small>
               </span>
               <span class="home-menu-arrow" aria-hidden="true">›</span>
             </button>
@@ -743,12 +743,18 @@ function createShellMarkup(): string {
           <button class="icon-button" type="button" data-back-code aria-label="Kembali ke Code">←</button>
           <span class="page-title">Preview</span>
         </div>
+        <div class="preview-body">
             <iframe
               data-preview-frame
               title="Project preview"
               sandbox="allow-scripts"
               referrerpolicy="no-referrer"
             ></iframe>
+            <div class="preview-loading" data-preview-loading hidden>
+              <span class="preview-spinner" aria-hidden="true"></span>
+              <span>Memuat preview…</span>
+            </div>
+        </div>
           </section>
 
       <section class="page learn-page" data-learn-panel hidden aria-label="Penjelasan untuk belajar">
@@ -759,6 +765,8 @@ function createShellMarkup(): string {
             <details class="learn-panel" open>
               <summary>💡 Penjelasan untuk Belajar</summary>
               <div class="learn-current" data-learn-current></div>
+              <p class="learn-count" data-learn-count></p>
+              <div class="learn-chips" data-learn-chips aria-label="Pertanyaan cepat dari file ini"></div>
               <form class="learn-ask" data-learn-ask-form>
                 <input
                   type="text"

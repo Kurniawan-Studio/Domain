@@ -115,6 +115,13 @@ describe('app end to end', () => {
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     expect(document.querySelector('[data-learn-answer]')!.textContent).toContain('wadah semua konten');
 
+    // Quick chips are built from the file's own topics and answer on tap.
+    const firstChip = document.querySelector<HTMLButtonElement>('[data-learn-chip]')!;
+    expect(firstChip).not.toBeNull();
+    const chipTopic = firstChip.dataset.learnChip!;
+    firstChip.click();
+    expect(document.querySelector('[data-learn-answer]')!.textContent).toContain(chipTopic);
+
     // Pages are separate now: Home menu opens Belajar, Code returns via menu.
     document.querySelector<HTMLButtonElement>('[data-open-learn]')!.click();
     expect(document.querySelector<HTMLElement>('[data-learn-panel]')!.hidden).toBe(false);
