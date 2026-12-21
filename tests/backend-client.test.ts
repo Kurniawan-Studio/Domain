@@ -29,6 +29,20 @@ describe('backend health client', () => {
     await expect(checkBackendHealth()).resolves.toBe('offline');
   });
 
+  it('reports offline (never throws) for a non-JSON 200 response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<html>not json</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    await expect(checkBackendHealth()).resolves.toBe('offline');
+  });
+
   it('reports an offline backend for unhealthy responses', async () => {
     vi.stubGlobal(
       'fetch',

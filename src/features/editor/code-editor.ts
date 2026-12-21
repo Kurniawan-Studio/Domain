@@ -561,6 +561,12 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
     }
   };
 
+  // Closing the tab can skip visibilitychange on some mobile browsers; without
+  // this, the last keystrokes inside the debounce window would be lost.
+  const handlePageHide = (): void => {
+    void autosave.flush().catch(() => undefined);
+  };
+
   function syncWrap(wordWrap: boolean): void {
     textarea.wrap = wordWrap ? 'soft' : 'off';
     textarea.dataset.wrap = wordWrap ? 'on' : 'off';
@@ -584,6 +590,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
   learnChips?.addEventListener('click', handleLearnChip);
   document.addEventListener('selectionchange', handleSelectionChange);
   document.addEventListener('visibilitychange', handleVisibility);
+  window.addEventListener('pagehide', handlePageHide);
 
   paintStatus();
   paintCount();
@@ -625,6 +632,13 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       }
 
       textarea.value = file.content;
+      // A freshly opened file starts at the top: the caret (and therefore the
+      // Belajar explanation) should point at line 1, not wherever the browser
+      // leaves it after a value assignment.
+      textarea.setSelectionRange(0, 0);
+      if (!section.hidden && !textarea.disabled) {
+        textarea.focus();
+      }
       textarea.dataset.lang = getFileExtension(file.path).slice(1) || 'text';
       paintCount();
       paintLearn();
@@ -666,6 +680,7 @@ export function mountCodeEditor({ section, learnSection, store }: CodeEditorOpti
       learnChips?.removeEventListener('click', handleLearnChip);
       document.removeEventListener('selectionchange', handleSelectionChange);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
     },
   };
 }
