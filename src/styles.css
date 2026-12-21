@@ -799,7 +799,7 @@ input:focus-visible {
 .code-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-height: 0;
   margin: 14px;
   overflow: hidden;
@@ -1010,6 +1010,137 @@ input:focus-visible {
 
 .learn-answer strong {
   color: var(--primary-text);
+}
+
+/* Full-screen pages: Home menus, Code, Preview, Belajar ------------ */
+
+[hidden] {
+  display: none !important;
+}
+
+.page {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--app-bg);
+}
+
+.page.code-panel,
+.page.preview-panel,
+.page.learn-page {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.page.code-panel {
+  background: var(--surface);
+}
+
+.page-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.page-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.play-button {
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 12px var(--popup-shadow);
+}
+
+.play-button:active {
+  background: var(--primary-hover);
+}
+
+.preview-panel.page iframe {
+  flex: 1;
+  min-height: 0;
+}
+
+.learn-page.page {
+  overflow: hidden;
+}
+
+.learn-page.page .learn-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.home-heading {
+  padding: 14px 14px 4px;
+}
+
+.home-menus {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+
+.home-menu {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 8px 24px var(--panel-shadow);
+}
+
+.home-menu:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.home-menu-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.home-menu-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.home-menu-text strong {
+  font-size: 16px;
+}
+
+.home-menu-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.home-menu-arrow {
+  color: var(--text-faint);
+  font-size: 22px;
 }
 
 /* Inline shortcut suggestions ---------------------------------------- */

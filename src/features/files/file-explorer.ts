@@ -35,9 +35,10 @@ interface ExplorerElements {
   deleteButton: HTMLButtonElement;
   undoButton: HTMLButtonElement;
   redoButton: HTMLButtonElement;
-  viewCodeButton: HTMLButtonElement;
-  viewPreviewButton: HTMLButtonElement;
-  viewLearnButton: HTMLButtonElement;
+  openCodeButton: HTMLButtonElement;
+  openLearnButton: HTMLButtonElement;
+  openPreviewButton: HTMLButtonElement;
+  homeMain: HTMLElement;
   selectedFileTitle: HTMLElement;
   selectedFilePath: HTMLElement;
   selectedFileType: HTMLElement;
@@ -75,7 +76,7 @@ export function mountFileExplorer({
   const elements = getElements(root);
   elements.storageLabel.textContent = formatStorageKind(getStorageKind());
 
-  let activeView: WorkspaceView = 'preview';
+  let activeView: WorkspaceView = 'home';
   let listSignature = '';
 
   const editor = mountCodeEditor({ section: elements.codePanel, learnSection: elements.learnPanel, store });
@@ -158,9 +159,14 @@ export function mountFileExplorer({
     void store.redo().catch(() => undefined);
   });
 
-  elements.viewCodeButton.addEventListener('click', () => setView('code'));
-  elements.viewPreviewButton.addEventListener('click', () => setView('preview'));
-  elements.viewLearnButton.addEventListener('click', () => setView('learn'));
+  elements.openCodeButton.addEventListener('click', () => setView('code'));
+  elements.openLearnButton.addEventListener('click', () => setView('learn'));
+  elements.openPreviewButton.addEventListener('click', () => setView('preview'));
+  for (const back of root.querySelectorAll<HTMLButtonElement>('[data-back-home]')) {
+    back.addEventListener('click', () => setView('home'));
+  }
+  root.querySelector<HTMLButtonElement>('[data-back-code]')
+    ?.addEventListener('click', () => setView('code'));
 
   elements.dismissErrorButton.addEventListener('click', () => {
     store.clearError();
@@ -183,12 +189,8 @@ export function mountFileExplorer({
 
   function setView(view: WorkspaceView): void {
     activeView = view;
-    elements.viewCodeButton.dataset.active = String(view === 'code');
-    elements.viewPreviewButton.dataset.active = String(view === 'preview');
-    elements.viewLearnButton.dataset.active = String(view === 'learn');
-    elements.viewCodeButton.setAttribute('aria-selected', String(view === 'code'));
-    elements.viewPreviewButton.setAttribute('aria-selected', String(view === 'preview'));
-    elements.viewLearnButton.setAttribute('aria-selected', String(view === 'learn'));
+    // Each feature is its own full-screen page; only one shows at a time.
+    elements.homeMain.hidden = view !== 'home';
     elements.codePanel.hidden = view !== 'code';
     elements.previewPanel.hidden = view !== 'preview';
     elements.learnPanel.hidden = view !== 'learn';
@@ -283,10 +285,13 @@ function render(
   }
 
   const nothingSelected = !selectedFile;
-  elements.emptySelection.hidden = !nothingSelected;
+  elements.homeMain.hidden = activeView !== 'home';
+  elements.emptySelection.hidden = !nothingSelected || activeView !== 'home';
   elements.codePanel.hidden = nothingSelected || activeView !== 'code';
   elements.previewPanel.hidden = nothingSelected || activeView !== 'preview';
   elements.learnPanel.hidden = nothingSelected || activeView !== 'learn';
+  elements.openCodeButton.disabled = nothingSelected;
+  elements.openLearnButton.disabled = nothingSelected;
 
   elements.selectedFileTitle.textContent = selectedFile?.path ?? 'No file selected';
   elements.selectedFilePath.textContent = selectedFile?.path ?? '';
@@ -521,9 +526,10 @@ function getElements(root: HTMLElement): ExplorerElements {
     deleteButton: getElement(root, '[data-delete-file]'),
     undoButton: getElement(root, '[data-undo]'),
     redoButton: getElement(root, '[data-redo]'),
-    viewCodeButton: getElement(root, '[data-view-code]'),
-    viewPreviewButton: getElement(root, '[data-view-preview]'),
-    viewLearnButton: getElement(root, '[data-view-learn]'),
+    openCodeButton: getElement(root, '[data-open-code]'),
+    openLearnButton: getElement(root, '[data-open-learn]'),
+    openPreviewButton: getElement(root, '[data-open-preview]'),
+    homeMain: getElement(root, '[data-home-main]'),
     selectedFileTitle: getElement(root, '[data-selected-file-title]'),
     selectedFilePath: getElement(root, '[data-selected-file-path]'),
     selectedFileType: getElement(root, '[data-selected-file-type]'),
@@ -629,69 +635,51 @@ function createShellMarkup(): string {
           </div>
         </aside>
 
-        <main class="workspace" aria-label="Selected file">
-          <div class="workspace-header">
-            <div class="selected-heading">
-              <div class="file-type-badge" data-selected-file-type>HTML</div>
-              <div>
-                <h1 data-selected-file-title>No file selected</h1>
-                <p data-selected-file-path></p>
-              </div>
+        <main class="workspace" data-home-main aria-label="Halaman utama">
+          <div class="selected-heading home-heading">
+            <div class="file-type-badge" data-selected-file-type>HTML</div>
+            <div>
+              <h1 data-selected-file-title>No file selected</h1>
+              <p data-selected-file-path></p>
             </div>
+          </div>
 
-            <div class="workspace-actions">
-              <div class="history-actions">
-                <button
-                  class="icon-button"
-                  type="button"
-                  data-undo
-                  aria-label="Undo"
-                  title="Undo"
-                  disabled
-                >↶</button>
-                <button
-                  class="icon-button"
-                  type="button"
-                  data-redo
-                  aria-label="Redo"
-                  title="Redo"
-                  disabled
-                >↷</button>
-              </div>
-
-              <div class="segmented" role="tablist" aria-label="Workspace view">
-                <button
-                  type="button"
-                  role="tab"
-                  data-view-code
-                  aria-selected="false"
-                  data-active="false"
-                >Code</button>
-                <button
-                  type="button"
-                  role="tab"
-                  data-view-preview
-                  aria-selected="true"
-                  data-active="true"
-                >Preview</button>
-                <button
-                  type="button"
-                  role="tab"
-                  data-view-learn
-                  aria-selected="false"
-                  data-active="false"
-                >Belajar</button>
-              </div>
-            </div>
+          <div class="home-menus">
+            <button type="button" class="home-menu" data-open-code>
+              <span class="home-menu-icon" aria-hidden="true">💻</span>
+              <span class="home-menu-text">
+                <strong>Code</strong>
+                <small>Tulis & edit kode satu layar penuh</small>
+              </span>
+              <span class="home-menu-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="home-menu" data-open-learn>
+              <span class="home-menu-icon" aria-hidden="true">📖</span>
+              <span class="home-menu-text">
+                <strong>Belajar</strong>
+                <small>Penjelasan tiap baris kodemu + tanya bebas</small>
+              </span>
+              <span class="home-menu-arrow" aria-hidden="true">›</span>
+            </button>
           </div>
 
           <section class="empty-state" data-empty-selection>
             <span class="empty-state-icon" aria-hidden="true">{ }</span>
             <h2>Select a project file</h2>
-            <p>Pick a file on the left, or create a new one to get started.</p>
+            <p>Pick a file, or create a new one to get started.</p>
           </section>
+        </main>
+      </div>
 
-          <section class="code-panel" data-code-panel hidden>
+      <section class="page code-panel" data-code-panel hidden aria-label="Code editor">
+
+            <div class="page-bar">
+              <button class="icon-button" type="button" data-back-home aria-label="Kembali ke halaman utama">←</button>
+              <span class="page-title">Code</span>
+              <button class="icon-button" type="button" data-undo aria-label="Undo" title="Undo" disabled>↶</button>
+              <button class="icon-button" type="button" data-redo aria-label="Redo" title="Redo" disabled>↷</button>
+              <button class="play-button" type="button" data-open-preview aria-label="Preview" title="Preview">▶</button>
+            </div>
             <div class="editor-pathbar">
               <span class="editor-path" data-editor-path>—</span>
               <span class="editor-lang" data-editor-lang></span>
@@ -711,7 +699,11 @@ function createShellMarkup(): string {
             </div>
           </section>
 
-          <section class="preview-panel" data-preview-panel hidden>
+      <section class="page preview-panel" data-preview-panel hidden aria-label="Preview">
+        <div class="page-bar">
+          <button class="icon-button" type="button" data-back-code aria-label="Kembali ke Code">←</button>
+          <span class="page-title">Preview</span>
+        </div>
             <iframe
               data-preview-frame
               title="Project preview"
@@ -720,7 +712,11 @@ function createShellMarkup(): string {
             ></iframe>
           </section>
 
-          <section class="learn-page" data-learn-panel hidden aria-label="Penjelasan untuk belajar">
+      <section class="page learn-page" data-learn-panel hidden aria-label="Penjelasan untuk belajar">
+        <div class="page-bar">
+          <button class="icon-button" type="button" data-back-home aria-label="Kembali ke halaman utama">←</button>
+          <span class="page-title">Belajar</span>
+        </div>
             <details class="learn-panel" open>
               <summary>💡 Penjelasan untuk Belajar</summary>
               <div class="learn-current" data-learn-current></div>
@@ -737,10 +733,8 @@ function createShellMarkup(): string {
               <div class="learn-answer" data-learn-answer></div>
               <ul class="learn-list" data-learn-list></ul>
             </details>
-            <p class="learn-hint">Baris yang dijelaskan mengikuti posisi kursor di tab Code.</p>
-          </section>
-        </main>
-      </div>
+            <p class="learn-hint">Baris yang dijelaskan mengikuti posisi kursor terakhirmu di halaman Code.</p>
+      </section>
     </div>
 
     <dialog data-new-file-dialog>
