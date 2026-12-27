@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#23282d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Domain">
+  <rect width="512" height="512" rx="96" fill="#23282d"/>
   <path fill="#16b364" d="M134 128h244v96c0 92-56 150-122 178-66-28-122-86-122-178v-96z"/>
-  <path fill="#0a100d" d="M196 268l34-66 44 44 74-96 26 20-100 128-44-44-20 40z"/>
+  <path fill="#0a100d" d="M196 284l126-104-18 40 20 40-26-14-74 72-14-40z"/>
 </svg>

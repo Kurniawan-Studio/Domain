@@ -145,15 +145,25 @@ async function refreshConcepts(): Promise<void> {
 }
 
 async function checkHealth(): Promise<void> {
-  const badge = $("backend-status");
+  // Silent by design: health only surfaces when something is actually wrong.
   try {
     const health = await api<{ status: string }>("/health");
-    badge.dataset.state = health.status === "ok" ? "online" : "offline";
-    badge.textContent = health.status === "ok" ? "Server online" : "Server bermasalah";
+    if (health.status !== "ok") {
+      showNotice("Server sedang bermasalah. Coba muat ulang sebentar lagi.");
+    }
   } catch {
-    badge.dataset.state = "offline";
-    badge.textContent = "Server offline — mode lokal";
+    showNotice("Tidak bisa terhubung ke server. Periksa koneksimu, lalu muat ulang halaman.");
   }
+}
+
+function showNotice(message: string): void {
+  const list = $("concept-list");
+  list.replaceChildren();
+  const li = document.createElement("li");
+  li.className = "hint";
+  li.setAttribute("role", "alert");
+  li.textContent = message;
+  list.append(li);
 }
 
 async function handleGoal(event: SubmitEvent): Promise<void> {
