@@ -9,6 +9,16 @@
       "maxDuration": 30
     }
   },
+  "rewrites": [
+    {
+      "source": "/api/v1/health",
+      "destination": "/api/health"
+    },
+    {
+      "source": "/api/v1/(.*)",
+      "destination": "/api/learning"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
