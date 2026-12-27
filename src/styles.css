@@ -63,16 +63,11 @@ body {
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  box-shadow: 0 2px 8px rgb(23 40 29 / 14%);
-}
-
-.brand-name {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  width: auto;
+  height: 50px;
+  max-width: 42vw;
+  object-fit: contain;
+  border-radius: 12px;
 }
 
 .topbar-tag {
@@ -363,6 +358,109 @@ textarea {
   color: var(--faint);
   font-size: 12.5px;
   text-align: center;
+}
+
+/* Survey */
+.survey-group {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.survey-group legend {
+  margin-bottom: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.check-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.check-card:hover {
+  border-color: var(--border-strong);
+}
+
+.check-card:has(input:checked) {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.check-card input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--green);
+  flex: 0 0 auto;
+}
+
+/* Progress */
+.progress-track {
+  height: 8px;
+  margin: 12px 0 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--green), #2bb673);
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Reveal animation for panels and cards */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.concept {
+  animation: concept-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes concept-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .concept {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 @media (max-width: 520px) {

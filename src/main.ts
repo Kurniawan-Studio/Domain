@@ -75,9 +75,16 @@ function openRecall(detail: ConceptDetail): void {
   answer?.focus();
 }
 
-function renderConcepts(items: ConceptDetail[]): void {
+function renderConcepts(allItems: ConceptDetail[]): void {
   const list = $("concept-list");
   list.replaceChildren();
+
+  // Show only mastered concepts + the single next ready step.
+  // Everything else stays hidden until its turn (no dumping all material).
+  const visible = allItems.filter(
+    (item) => item.state === "mastered" || item.ready,
+  );
+  const items = visible.length > 0 ? visible : allItems.slice(0, 1);
 
   items.forEach((item, index) => {
     const li = document.createElement("li");
@@ -129,8 +136,61 @@ function renderConcepts(items: ConceptDetail[]): void {
     list.append(li);
   });
 
-  const mastered = items.filter((i) => i.state === "mastered").length;
-  $("progress-label").textContent = `${mastered}/${items.length} konsep dikuasai`;
+  const mastered = allItems.filter((i) => i.state === "mastered").length;
+  $("progress-label").textContent = `${mastered}/${allItems.length} konsep dikuasai`;
+  const pct = allItems.length > 0 ? Math.round((mastered / allItems.length) * 100) : 0;
+  ($("progress-fill") as HTMLElement).style.width = `${pct}%`;
+}
+
+function handleSurvey(): void {
+  const topics = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[name="survey-topic"]:checked'),
+  ).map((el) => el.value);
+  const level = document.querySelector<HTMLInputElement>('input[name="survey-level"]:checked')?.value;
+  const errorEl = $("survey-error");
+  const resultEl = $("survey-result");
+
+  if (topics.length === 0 || !level) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Pilih minimal satu topik dan satu tingkat dulu ya.";
+    resultEl.textContent = "";
+    return;
+  }
+
+  errorEl.hidden = true;
+  const firstTopic = topics[0];
+  const goalText = `${level} — fokus: ${topics.join(", ")}`;
+  resultEl.textContent = `Tersimpan. Jalurmu dimulai dari: ${firstTopic} (${level}). Lengkapi tujuan di bawah lalu mulai langkah pertamamu.`;
+
+  const input = document.getElementById("goal-input") as HTMLInputElement | null;
+  if (input) input.value = goalText;
+
+  document
+    .querySelectorAll<HTMLInputElement>('input[name="survey-topic"], input[name="survey-level"]')
+    .forEach((el) => {
+      el.disabled = true;
+    });
+  ($("survey-submit") as HTMLButtonElement).disabled = true;
+}
+
+function initReveal(): void {
+  const panels = document.querySelectorAll<HTMLElement>(".reveal");
+  if (!("IntersectionObserver" in window)) {
+    panels.forEach((p) => p.classList.add("is-visible"));
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.08 },
+  );
+  panels.forEach((p) => observer.observe(p));
 }
 
 async function refreshConcepts(): Promise<void> {
@@ -217,6 +277,8 @@ async function handleRecall(event: SubmitEvent): Promise<void> {
 }
 
 function init(): void {
+  initReveal();
+  $("survey-submit").addEventListener("click", handleSurvey);
   $("goal-form").addEventListener("submit", (e) => void handleGoal(e as SubmitEvent));
   $("recall-form").addEventListener("submit", (e) => void handleRecall(e as SubmitEvent));
   $("recall-again").addEventListener("click", () => {

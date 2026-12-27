@@ -22,8 +22,7 @@
     <div id="app" class="shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="Domain — beranda">
-          <img class="brand-logo" src="/icons/icon.svg" alt="" width="38" height="38" />
-          <span class="brand-name">Domain</span>
+          <img class="brand-logo" src="/icons/icon-512.png" alt="Domain" width="128" height="50" />
         </a>
         <span class="topbar-tag">Web Developer</span>
       </header>
@@ -39,7 +38,63 @@
           </p>
         </section>
 
-        <section class="panel" aria-labelledby="goal-title">
+        <section class="panel reveal" id="survey-panel" aria-labelledby="survey-title">
+          <h2 id="survey-title">Survei singkat — sebelum mulai</h2>
+          <p class="hint" style="margin: 0 0 14px">
+            Jawab sejujur-jujurnya. Domain memakai ini untuk menyusun jalur dan tingkat
+            kesulitan yang pas buatmu.
+          </p>
+
+          <fieldset class="survey-group">
+            <legend>1 · Mau belajar apa?</legend>
+            <label class="check-card">
+              <input type="checkbox" name="survey-topic" value="Dasar internet & HTTP" />
+              <span>Dasar internet &amp; HTTP</span>
+            </label>
+            <label class="check-card">
+              <input type="checkbox" name="survey-topic" value="HTML untuk halaman web" />
+              <span>HTML untuk halaman web</span>
+            </label>
+            <label class="check-card">
+              <input type="checkbox" name="survey-topic" value="CSS & tampilan responsif" />
+              <span>CSS &amp; tampilan responsif</span>
+            </label>
+            <label class="check-card">
+              <input type="checkbox" name="survey-topic" value="JavaScript & DOM" />
+              <span>JavaScript &amp; DOM</span>
+            </label>
+            <label class="check-card">
+              <input type="checkbox" name="survey-topic" value="Backend, API & database" />
+              <span>Backend, API &amp; database</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="survey-group">
+            <legend>2 · Tingkatmu sekarang</legend>
+            <label class="check-card">
+              <input type="radio" name="survey-level" value="Pemula — baru mulai dari nol" />
+              <span>Pemula — baru mulai dari nol</span>
+            </label>
+            <label class="check-card">
+              <input type="radio" name="survey-level" value="Dasar — sudah tahu HTML/CSS" />
+              <span>Dasar — sudah tahu HTML/CSS</span>
+            </label>
+            <label class="check-card">
+              <input type="radio" name="survey-level" value="Menengah — pernah buat proyek kecil" />
+              <span>Menengah — pernah buat proyek kecil</span>
+            </label>
+            <label class="check-card">
+              <input type="radio" name="survey-level" value="Lanjutan — siap materi lanjutan" />
+              <span>Lanjutan — siap materi lanjutan</span>
+            </label>
+          </fieldset>
+
+          <p id="survey-error" class="error" role="alert" hidden></p>
+          <button type="button" class="btn" id="survey-submit" style="width: 100%">Mulai jalur belajarku</button>
+          <p id="survey-result" class="hint" role="status" style="margin: 10px 0 0"></p>
+        </section>
+
+        <section class="panel reveal" aria-labelledby="goal-title">
           <h2 id="goal-title">Tujuan belajarmu</h2>
           <form id="goal-form" class="row">
             <input
@@ -55,21 +110,25 @@
           <p id="goal-message" class="hint" role="status"></p>
         </section>
 
-        <section class="panel" aria-labelledby="concepts-title">
+        <section class="panel reveal" aria-labelledby="concepts-title">
           <div class="row between">
-            <h2 id="concepts-title">Jalur konsep Web Developer</h2>
+            <h2 id="concepts-title">Langkah belajarmu sekarang</h2>
             <span class="hint" id="progress-label">—</span>
           </div>
           <p class="hint">
-            Selesaikan konsep berurutan: dua jawaban lolos dengan skor terbaik kuat membuat
-            statusmu <strong>Menguasai</strong>, dan membuka konsep berikutnya.
+            Domain hanya menampilkan satu langkah aktif dan yang sudah kamu kuasai.
+            Selesaikan langkah ini — materi berikutnya terbuka otomatis. Dua jawaban lolos
+            dengan skor terbaik kuat membuat statusmu <strong>Menguasai</strong>.
           </p>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
           <ol id="concept-list" class="concept-list">
-            <li class="hint">Memuat konsep…</li>
+            <li class="hint">Memuat langkahmu…</li>
           </ol>
         </section>
 
-        <section class="panel" id="recall-panel" aria-labelledby="recall-title" hidden>
+        <section class="panel reveal" id="recall-panel" aria-labelledby="recall-title" hidden>
           <h2 id="recall-title">Active Recall</h2>
           <p id="recall-question" class="question"></p>
           <form id="recall-form">
