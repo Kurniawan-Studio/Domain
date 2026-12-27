@@ -11,9 +11,11 @@ MAUI app cannot be built or verified here. Shipping unbuilt scaffold code as
 
 ## Decision
 Ship a static web frontend (TypeScript) against the same `/api/v1` contract
-now. Create the MAUI Blazor Hybrid app in a follow-up where the .NET SDK is
-available; it consumes the identical API, so no backend change is needed.
+now, installable as a PWA so it lives on the phone home screen like a native
+app. The owner has **only a phone, no computer** (2026-12-27), so a MAUI build
+cannot be produced or tested by them either; MAUI stays deferred until a
+computer/SDK exists. If built later, it consumes the identical API.
 
 ## Consequences
-- Vertical slice is real and deployable today.
-- MAUI remains a manual/user-environment task (listed in README).
+- Vertical slice is real and deployable today, phone-first (PWA).
+- MAUI remains deferred; listed as manual work only if a computer appears.

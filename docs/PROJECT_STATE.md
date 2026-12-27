@@ -29,6 +29,6 @@ Persist attempts in PostgreSQL (SQLx) behind the same engine API
 ## Open issues
 - Persistence is in-memory: attempts reset when the process restarts.
 - No authentication yet: `?user=` is a placeholder identity, not security.
-- .NET MAUI / Blazor Hybrid app is **not** built (no .NET SDK in this
-  environment) — see "Manual work for the user" in README.
+- Owner is phone-only (no computer): frontend is a PWA web app; .NET MAUI is
+  deferred until a computer/SDK exists (ADR-0002 revision 2026-12-27).
 - AI grading is intentionally absent; keyword rubric is the only evidence.

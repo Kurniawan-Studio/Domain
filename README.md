@@ -35,10 +35,15 @@ npx tsc --noEmit && npm run build
 - `docs/adr/` — keputusan teknis
 - `docs/RISK_REGISTER.md`, `docs/TESTING.md`
 
-## Yang dikerjakan manual oleh pemilik (butuh perangkat/SDK)
-1. **Install .NET SDK + MAUI workload** lalu buat aplikasi Blazor Hybrid yang
-   memanggil API yang sama (`/api/v1`). SDK tidak tersedia di environment ini.
-2. **Set env di Vercel**: `DATABASE_URL` (Neon) bila ingin persistence nanti;
-   `AI_API_KEY` + `AI_BASE_URL` untuk fitur AI di masa depan.
-3. **Push ke GitHub** dari folder ini setelah token tersedia:
-   `git push origin main` (remote sudah diperbaiki ke repo `Domain`).
+## Yang dikerjakan manual oleh pemilik (HP saja — tanpa komputer)
+1. **Pasang Domain ke layar utama HP**: buka situsnya di Chrome → menu ⋮ →
+   "Tambahkan ke Layar utama" / "Instal aplikasi". Domain jadi seperti aplikasi
+   beneran (PWA) dan terbuka tanpa alamat browser.
+2. **Cabut token GitHub yang pernah dikirim di chat** (Settings → Developer
+   settings → Personal access tokens → Revoke). Push berikutnya cukup minta
+   token baru saat perlu saja — jangan kirim token di chat publik.
+3. **Bila nanti ada komputer**: install .NET SDK + MAUI workload untuk versi
+   Blazor Hybrid (memanggil API yang sama). Sekarang tidak wajib.
+4. **Set env di Vercel** (opsional): `DATABASE_URL` untuk persistence nanti,
+   `AI_API_KEY` + `AI_BASE_URL` untuk fitur AI di masa depan. Lewat dashboard
+   Vercel di browser HP bisa.
