@@ -1,248 +1,277 @@
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    routing::{get, post},
+};
+use serde::Deserialize;
 
 use crate::{
     AppState,
-    models::{HealthResponse, PublicConfigResponse},
+    learning::{EngineError, GoalRequest},
     security::{self, RateLimiter},
 };
 
 pub fn router(state: AppState) -> Router {
-    router_with_limiter(state, RateLimiter::from_env())
-}
-
-/// Exposed for tests that need a deliberately tiny request budget.
-fn router_with_limiter(state: AppState, limiter: RateLimiter) -> Router {
-    security::apply_security_layers(routes(state), limiter)
+    security::apply_security_layers(routes(state), RateLimiter::from_env())
 }
 
 fn routes(state: AppState) -> Router {
     Router::new()
-        .route("/api/health", get(health))
-        .route("/api/config", get(public_config))
+        .route("/api/v1/health", get(health))
+        .route("/api/v1/concepts", get(list_concepts))
+        .route("/api/v1/concepts/{id}", get(get_concept))
+        .route("/api/v1/concepts/{id}/introduce", post(introduce))
+        .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
+        .route("/api/v1/goal", post(set_goal))
+        .route("/api/v1/progress", get(progress))
         .with_state(state)
 }
 
+/// Single-function router for the Vercel `api/learning.rs` entrypoint.
+pub fn learning_router(state: AppState) -> Router {
+    security::apply_security_layers(
+        Router::new()
+            .route("/api/v1/concepts", get(list_concepts))
+            .route("/api/v1/concepts/{id}", get(get_concept))
+            .route("/api/v1/concepts/{id}/introduce", post(introduce))
+            .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
+            .route("/api/v1/goal", post(set_goal))
+            .route("/api/v1/progress", get(progress))
+            .with_state(state),
+        RateLimiter::from_env(),
+    )
+}
+
+/// Health-only router for the Vercel `api/health.rs` entrypoint.
 pub fn health_router(state: AppState) -> Router {
     security::apply_security_layers(
         Router::new()
-            .route("/health", get(health))
-            .route("/api/health", get(health))
+            .route("/api/v1/health", get(health))
             .with_state(state),
         RateLimiter::from_env(),
     )
 }
 
-pub fn config_router(state: AppState) -> Router {
-    security::apply_security_layers(
-        Router::new()
-            .route("/config", get(public_config))
-            .route("/api/config", get(public_config))
-            .with_state(state),
-        RateLimiter::from_env(),
-    )
+#[derive(Debug, Deserialize)]
+struct UserQuery {
+    #[serde(default)]
+    user: Option<String>,
 }
 
-async fn health(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
-    let database = state.database.health().await;
-    let is_healthy = database.status != "invalid" && database.status != "unavailable";
+fn user_of(q: &UserQuery) -> String {
+    q.user.clone().unwrap_or_default()
+}
 
+fn engine_error(error: EngineError) -> (StatusCode, Json<serde_json::Value>) {
+    let status = if error.is_not_found() {
+        StatusCode::NOT_FOUND
+    } else {
+        StatusCode::BAD_REQUEST
+    };
     (
-        if is_healthy {
-            StatusCode::OK
-        } else {
-            StatusCode::SERVICE_UNAVAILABLE
-        },
-        Json(HealthResponse {
-            status: if is_healthy { "ok" } else { "degraded" },
-            service: "ai-code-editor-backend",
-            version: env!("CARGO_PKG_VERSION"),
-            database,
-            ai_configured: state.ai_configured,
-        }),
+        status,
+        Json(serde_json::json!({ "error": error.message() })),
     )
 }
 
-async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
-    Json(PublicConfigResponse {
-        database_configured: state.database.is_configured(),
-        ai_configured: state.ai_configured,
-        features: vec!["health", "neon-ready", "local-project-foundation"],
-    })
+async fn health(State(_state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "status": "ok",
+        "service": "domain-backend",
+        "version": env!("CARGO_PKG_VERSION"),
+        "persistence": if crate::config::AppConfig::from_env().database_url.is_some() {
+            "configured_not_wired"
+        } else {
+            "in_memory"
+        },
+    }))
+}
+
+async fn list_concepts(
+    State(state): State<AppState>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.list_concepts(&user_of(&query)) {
+        Ok(items) => Ok(Json(serde_json::json!({ "concepts": items }))),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn get_concept(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.get_concept(&user_of(&query), &id) {
+        Ok(detail) => Ok(Json(
+            serde_json::to_value(detail).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn introduce(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.introduce(&user_of(&query), &id) {
+        Ok(detail) => Ok(Json(
+            serde_json::to_value(detail).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct AttemptRequest {
+    answer: String,
+}
+
+async fn submit_attempt(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<UserQuery>,
+    Json(body): Json<AttemptRequest>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state
+        .engine
+        .submit_attempt(&user_of(&query), &id, &body.answer)
+    {
+        Ok(outcome) => Ok(Json(
+            serde_json::to_value(outcome).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn set_goal(
+    State(state): State<AppState>,
+    Query(query): Query<UserQuery>,
+    Json(body): Json<GoalRequest>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.set_goal(&user_of(&query), &body.objective) {
+        Ok(outcome) => Ok(Json(
+            serde_json::to_value(outcome).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn progress(
+    State(state): State<AppState>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.progress_summary(&user_of(&query)) {
+        Ok(summary) => Ok(Json(summary)),
+        Err(e) => Err(engine_error(e)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
 
     use super::*;
-    use crate::database::Database;
+    use crate::learning::LearningEngine;
 
     fn test_state() -> AppState {
         AppState {
-            database: Database::from_database_url(None),
-            ai_configured: false,
+            engine: LearningEngine::new(),
         }
     }
 
-    async fn get(app: &Router, path: &str) -> axum::response::Response {
+    async fn call(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        body: Option<&str>,
+    ) -> axum::response::Response {
+        let mut req = Request::builder().method(method).uri(uri);
+        if body.is_some() {
+            req = req.header("content-type", "application/json");
+        }
         app.clone()
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .oneshot(
+                req.body(Body::from(body.unwrap_or("").to_string()))
+                    .unwrap(),
+            )
             .await
             .unwrap()
     }
 
     #[tokio::test]
-    async fn health_is_available_without_a_database() {
-        let response = get(&router(test_state()), "/api/health").await;
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-
-        assert_eq!(value["status"], "ok");
-        assert_eq!(value["database"]["status"], "not_configured");
-        assert_eq!(value["ai_configured"], false);
-    }
-
-    #[tokio::test]
-    async fn public_config_never_exposes_credentials() {
-        let state = AppState {
-            database: Database::from_database_url(None),
-            ai_configured: true,
-        };
-        let response = get(&router(state), "/api/config").await;
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-
-        assert_eq!(value["ai_configured"], true);
-        assert!(value.get("ai_api_key").is_none());
-        assert!(value.get("database_url").is_none());
-        assert!(value.get("ai_base_url").is_none());
-    }
-
-    #[tokio::test]
-    async fn every_response_carries_the_hardening_headers() {
-        let response = get(&router(test_state()), "/api/health").await;
-        let headers = response.headers();
-
-        assert_eq!(
-            headers
-                .get("x-content-type-options")
-                .map(|v| v.to_str().unwrap()),
-            Some("nosniff")
-        );
-        assert_eq!(
-            headers.get("x-frame-options").map(|v| v.to_str().unwrap()),
-            Some("DENY")
-        );
-        assert_eq!(
-            headers.get("referrer-policy").map(|v| v.to_str().unwrap()),
-            Some("no-referrer")
-        );
-        assert_eq!(
-            headers.get("cache-control").map(|v| v.to_str().unwrap()),
-            Some("no-store")
-        );
-
-        let csp = headers
+    async fn health_and_unknown_routes() {
+        let app = router(test_state());
+        let health = call(&app, "GET", "/api/v1/health", None).await;
+        assert_eq!(health.status(), StatusCode::OK);
+        let missing = call(&app, "GET", "/api/v1/secret", None).await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let default_src = missing
+            .headers()
             .get("content-security-policy")
-            .expect("CSP header missing")
-            .to_str()
-            .unwrap()
-            .to_owned();
-        assert!(csp.contains("frame-ancestors 'none'"));
-        assert!(csp.contains("default-src 'none'"));
+            .map(|v| v.to_str().unwrap())
+            .unwrap_or("");
+        assert!(default_src.contains("default-src 'none'"));
     }
 
     #[tokio::test]
-    async fn cross_origin_requests_are_not_enabled() {
-        let response = get(&router(test_state()), "/api/health").await;
-        let headers = response.headers();
+    async fn learning_flow_end_to_end() {
+        let app = router(test_state());
 
-        assert!(headers.get("access-control-allow-origin").is_none());
-        assert!(headers.get("access-control-allow-credentials").is_none());
-        assert!(headers.get("access-control-allow-headers").is_none());
-    }
+        let list = call(&app, "GET", "/api/v1/concepts?user=u1", None).await;
+        assert_eq!(list.status(), StatusCode::OK);
 
-    #[tokio::test]
-    async fn rate_limit_rejects_once_the_budget_is_spent() {
-        let app = router_with_limiter(test_state(), RateLimiter::new(2, Duration::from_secs(60)));
+        let goal = call(
+            &app,
+            "POST",
+            "/api/v1/goal?user=u1",
+            Some(r#"{"objective":"kerja jadi web developer"}"#),
+        )
+        .await;
+        assert_eq!(goal.status(), StatusCode::OK);
 
-        assert_eq!(get(&app, "/api/health").await.status(), StatusCode::OK);
-        assert_eq!(get(&app, "/api/health").await.status(), StatusCode::OK);
-
-        let rejected = get(&app, "/api/health").await;
-        assert_eq!(rejected.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(
-            rejected
-                .headers()
-                .get("retry-after")
-                .map(|v| v.to_str().unwrap()),
-            Some("30")
-        );
-    }
-
-    #[tokio::test]
-    async fn rate_limit_keys_are_per_client() {
-        let app = router_with_limiter(test_state(), RateLimiter::new(1, Duration::from_secs(60)));
-
-        let first = app
-            .clone()
-            .oneshot(
-                Request::get("/api/health")
-                    .header("x-real-ip", "198.51.100.7")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+        let attempt = call(
+            &app,
+            "POST",
+            "/api/v1/concepts/internet-http/attempts?user=u1",
+            Some(r#"{"answer":"DNS meneruskan browser ke server, lalu request HTTP dan response, HTTPS lebih aman."}"#),
+        )
+        .await;
+        assert_eq!(attempt.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(attempt.into_body(), usize::MAX)
             .await
             .unwrap();
-        assert_eq!(first.status(), StatusCode::OK);
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["state"], "tentative");
+        assert_eq!(value["record"]["passed"], true);
 
-        let same_client = app
-            .clone()
-            .oneshot(
-                Request::get("/api/health")
-                    .header("x-real-ip", "198.51.100.7")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+        let missing = call(
+            &app,
+            "POST",
+            "/api/v1/concepts/tidak-ada/attempts?user=u1",
+            Some(r#"{"answer":"x"}"#),
+        )
+        .await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+        let empty = call(
+            &app,
+            "POST",
+            "/api/v1/concepts/internet-http/attempts?user=u1",
+            Some(r#"{"answer":"  "}"#),
+        )
+        .await;
+        assert_eq!(empty.status(), StatusCode::BAD_REQUEST);
+
+        let progress = call(&app, "GET", "/api/v1/progress?user=u1", None).await;
+        assert_eq!(progress.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(progress.into_body(), usize::MAX)
             .await
             .unwrap();
-        assert_eq!(same_client.status(), StatusCode::TOO_MANY_REQUESTS);
-
-        let other_client = app
-            .clone()
-            .oneshot(
-                Request::get("/api/health")
-                    .header("x-real-ip", "198.51.100.8")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(other_client.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn unknown_routes_are_not_exposed() {
-        let response = get(&router(test_state()), "/api/secret").await;
-
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert_eq!(
-            response
-                .headers()
-                .get("x-content-type-options")
-                .map(|v| v.to_str().unwrap()),
-            Some("nosniff")
-        );
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["attempts"], 1);
     }
 }

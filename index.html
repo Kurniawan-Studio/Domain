@@ -1,17 +1,92 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0a100d" />
     <meta
       name="description"
-      content="Domain — editor kode ringan untuk HTML, CSS, JS, dan SVG dengan penjelasan belajar."
+      content="Domain — platform pembelajaran Web Developer: konsep singkat, deep learning, active recall, dan spaced repetition."
     />
     <title>Domain</title>
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">D</span>
+          <strong>Domain</strong>
+        </div>
+        <span class="badge" id="backend-status" data-state="checking">Mengecek server…</span>
+      </header>
+
+      <main>
+        <section class="hero">
+          <h1>Belajar Web Developer, dibuktikan bukan ditonton.</h1>
+          <p>
+            Domain menilai pemahamanmu dari jawaban yang kamu tulis sendiri — bukan dari
+            halaman yang sudah dibuka. Tetapkan tujuan, pelajari satu konsep, lalu buktikan
+            dengan Active Recall.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="goal-title">
+          <h2 id="goal-title">Tujuan belajarmu</h2>
+          <form id="goal-form" class="row">
+            <input
+              id="goal-input"
+              type="text"
+              maxlength="500"
+              placeholder="cth: bisa membuat halaman web dan API sederhana"
+              aria-label="Tujuan belajar"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn">Simpan tujuan</button>
+          </form>
+          <p id="goal-message" class="hint" role="status"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="concepts-title">
+          <div class="row between">
+            <h2 id="concepts-title">Jalur konsep Web Developer</h2>
+            <span class="hint" id="progress-label">—</span>
+          </div>
+          <p class="hint">
+            Selesaikan konsep berurutan: dua jawaban lolos dengan skor terbaik kuat membuat
+            statusmu <strong>Menguasai</strong>, dan membuka konsep berikutnya.
+          </p>
+          <ol id="concept-list" class="concept-list">
+            <li class="hint">Memuat konsep…</li>
+          </ol>
+        </section>
+
+        <section class="panel" id="recall-panel" aria-labelledby="recall-title" hidden>
+          <h2 id="recall-title">Active Recall</h2>
+          <p id="recall-question" class="question"></p>
+          <form id="recall-form">
+            <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
+            <textarea
+              id="recall-answer"
+              rows="5"
+              maxlength="4000"
+              placeholder="Jelaskan konsepnya, sebutkan istilah kuncinya…"
+            ></textarea>
+            <p id="recall-error" class="error" role="alert" hidden></p>
+            <button type="submit" class="btn">Periksa jawaban</button>
+          </form>
+          <div id="recall-result" hidden>
+            <p><strong id="recall-score"></strong> <span id="recall-state" class="chip"></span></p>
+            <p id="recall-next" class="hint"></p>
+            <button type="button" id="recall-again" class="btn btn-quiet">Coba lagi konsep ini</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p>Domain v0.1.0 — Web Developer track. Kemajuan diukur dari bukti pemahaman, bukan jumlah halaman dibuka.</p>
+      </footer>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

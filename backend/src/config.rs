@@ -1,26 +1,27 @@
+/// Environment configuration. Secrets are read here only and never exposed.
+/// Database persistence is intentionally not wired yet (see ADR-0003 in
+/// docs/adr/): the Phase 3 vertical slice runs on the in-memory repository.
+#[derive(Debug, Clone)]
 pub struct AppConfig {
     pub database_url: Option<String>,
-    ai_api_key: Option<String>,
-    ai_base_url: Option<String>,
+    pub ai_configured: bool,
 }
 
 impl AppConfig {
     pub fn from_env() -> Self {
-        Self {
-            database_url: non_empty_env("DATABASE_URL"),
-            ai_api_key: non_empty_env("AI_API_KEY"),
-            ai_base_url: non_empty_env("AI_BASE_URL"),
-        }
-    }
+        load_dotenv();
 
-    pub fn ai_configured(&self) -> bool {
-        self.ai_api_key.is_some() && self.ai_base_url.is_some()
+        Self {
+            database_url: nonempty("DATABASE_URL"),
+            ai_configured: nonempty("AI_API_KEY").is_some() && nonempty("AI_BASE_URL").is_some(),
+        }
     }
 }
 
-fn non_empty_env(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
+fn nonempty(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn load_dotenv() {
+    let _ = dotenvy::dotenv();
 }

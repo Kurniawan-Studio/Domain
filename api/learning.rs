@@ -1,4 +1,4 @@
-use ai_code_editor_backend::{AppState, app};
+use domain_backend::{AppState, app};
 use tower::ServiceBuilder;
 use vercel_runtime::{Error, axum::VercelLayer};
 
@@ -7,7 +7,7 @@ async fn main() -> Result<(), Error> {
     let state = AppState::from_env();
     let service = ServiceBuilder::new()
         .layer(VercelLayer::new())
-        .service(app::config_router(state));
+        .service(app::learning_router(state));
 
     vercel_runtime::run(service).await
 }

@@ -1,113 +1,44 @@
-# AI Code Editor
+# Domain
 
-A lightweight, mobile-first AI-assisted frontend development environment where the user always retains final control over every change.
+Platform pembelajaran Web Developer: konsep singkat, Deep Learning Mode,
+Active Recall, Feynman Technique, dan Spaced Repetition. Kemajuan diukur dari
+**bukti pemahaman** (jawaban yang dievaluasi), bukan halaman yang dibuka.
+
+> Repo ini sebelumnya berisi "AI Code Editor". Implementasi itu sudah diganti
+> total oleh permintaan pemilik repo. Riwayat Git tetap utuh; kode lama
+> diarsipkan di `/root/domain-editor-4d2a339.tar.gz` dan branch
+> `pre-replacement-backup` / `backup-mixed-a27fd73`.
 
 ## Stack
+- Backend: Rust + Axum (modular monolith), API `/api/v1`, PostgreSQL via SQLx
+  (tahap berikutnya — lihat `docs/adr/0003`).
+- Frontend v0.1: web statis (TypeScript + Vite) di `src/`.
+- Frontend .NET MAUI Blazor Hybrid: menyusul (lihat ADR-0002).
 
-### Frontend
-
-- Vite
-- TypeScript
-- Vanilla DOM/CSS
-- Vitest
-- IndexedDB with a localStorage fallback
-
-### Backend
-
-- Rust 2024 edition
-- Axum
-- Vercel's official Rust runtime
-- Neon Postgres through `sqlx`
-- Secure server-only environment variables
-
-The frontend currently has no runtime dependencies.
-
-## Current implementation: Phase 2
-
-Phase 2 adds the hidden engine and the security hardening while keeping the interface simple: tap **Preview** to see the app run, tap **Code** to edit, and typing saves itself.
-
-### The hidden engine (`src/core/engine/`)
-
-- Typed event bus with listener isolation and an audit log of every applied, rejected, and failed mutation.
-- Undo/redo history with typing-burst coalescing; snapshots are only recorded after a successful write.
-- A validation pipeline that rejects oversized files, unsafe names, and unsupported types before anything touches storage.
-- A debounced, retrying autosave engine that fails fast on validation errors and flushes when the tab is backgrounded.
-- A bundler that flattens HTML/CSS/JS into one self-contained preview document with a size budget and cycle guards.
-- Local-only telemetry for durations and counters; no data ever leaves the device.
-- Sandboxed live preview: `sandbox="allow-scripts"` without `allow-same-origin` (opaque origin) plus a `default-src 'none'` CSP, so user code cannot reach the network or the app.
-
-### Security hardening
-
-- Backend: security headers on every response, per-IP sliding-window rate limiting, 64 KB body limit, and a 10 s request timeout.
-- Frontend: production CSP, `nosniff`, `X-Frame-Options: DENY`, referrer and permissions policies via `vercel.json`.
-- All project content reaches the DOM through `textContent`; inlined `<script>`/`<style>` bodies are escaped so they cannot break out of their tags.
-- No CORS endpoints, no credentials in client-visible responses, no `VITE_`-prefixed secrets.
-
-The AI integration, execution plans, diff review, and ZIP export are intentionally deferred to later phases.
-
-## Project structure
-
-```text
-api/                         # Vercel Rust function entrypoints
-backend/
-├── migrations/              # Neon Postgres schema
-└── src/                     # Shared Rust backend modules
-src/
-├── core/                    # Domain model, path rules, and project state
-│   └── engine/              # Hidden machinery: history, validation, autosave, bundler, sandbox
-├── data/                    # IndexedDB/local persistence adapters
-├── features/
-│   ├── editor/              # Code editor with autosave status
-│   ├── files/               # File explorer and Code/Preview workspace shell
-│   └── preview/             # Sandboxed live preview controller
-├── services/                # Frontend/backend API client
-├── ui/                      # Small DOM helpers
-├── app.ts                   # Application composition
-├── main.ts                  # Browser entrypoint
-└── styles.css               # Mobile-first green-and-white interface
-```
-
-## Local development
-
-### Prerequisites
-
-- Node.js 22 or newer
-- Rust stable toolchain with Cargo
-- Optional: a Neon `DATABASE_URL`
-
-Install dependencies:
-
+## Menjalankan lokal
 ```bash
-npm install
+export PATH="/root/.cargo/bin:$PATH"
+cargo run --bin local-server        # backend di 127.0.0.1:8080
+npm ci && npm run dev               # frontend di 127.0.0.1:5173 (proxy /api)
 ```
 
-Run the frontend and backend in separate terminals:
-
+## Tes
 ```bash
-npm run dev
-npm run backend:dev
+cargo test --all-targets
+npx tsc --noEmit && npm run build
 ```
 
-Open `http://127.0.0.1:5173`. Vite proxies `/api/*` to the Rust backend at `http://127.0.0.1:8787`.
+## Dokumentasi
+- `docs/PROJECT_STATE.md` — kondisi & langkah berikutnya
+- `docs/ARCHITECTURE.md` — arsitektur & kontrak API
+- `docs/specs/learning-engine.md` — spesifikasi Learning Engine v1
+- `docs/adr/` — keputusan teknis
+- `docs/RISK_REGISTER.md`, `docs/TESTING.md`
 
-Copy `.env.example` to `.env` for local credentials. The Rust local server loads `.env` automatically. Never commit real credentials.
-
-## Verification
-
-```bash
-npm run check
-npm test
-npm run backend:check
-npm run backend:test
-npm run build
-```
-
-Or run the combined static/unit verification:
-
-```bash
-npm run verify
-```
-
-## Deployment
-
-The project is prepared for GitHub-connected Vercel deployments with Neon Postgres. See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the complete setup, environment-variable, migration, and verification workflow.
+## Yang dikerjakan manual oleh pemilik (butuh perangkat/SDK)
+1. **Install .NET SDK + MAUI workload** lalu buat aplikasi Blazor Hybrid yang
+   memanggil API yang sama (`/api/v1`). SDK tidak tersedia di environment ini.
+2. **Set env di Vercel**: `DATABASE_URL` (Neon) bila ingin persistence nanti;
+   `AI_API_KEY` + `AI_BASE_URL` untuk fitur AI di masa depan.
+3. **Push ke GitHub** dari folder ini setelah token tersedia:
+   `git push origin main` (remote sudah diperbaiki ke repo `Domain`).

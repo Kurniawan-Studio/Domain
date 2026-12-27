@@ -1,11 +1,11 @@
 [package]
-name = "ai-code-editor-backend"
-version = "1.0.0"
+name = "domain-backend"
+version = "0.1.0"
 edition = "2024"
 publish = false
 
 [lib]
-name = "ai_code_editor_backend"
+name = "domain_backend"
 path = "backend/src/lib.rs"
 
 [[bin]]
@@ -13,8 +13,8 @@ name = "health"
 path = "api/health.rs"
 
 [[bin]]
-name = "config"
-path = "api/config.rs"
+name = "learning"
+path = "api/learning.rs"
 
 [[bin]]
 name = "local-server"
