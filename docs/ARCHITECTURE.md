@@ -37,6 +37,10 @@ Browser / MAUI (future)
 
 ## API contract (v1)
 - `GET  /api/v1/health`
+- `GET  /api/v1/tracks?user=<id>`
+- `GET  /api/v1/tracks/{track}?user=<id>`
+- `GET  /api/v1/tracks/{track}/topics/{topic}?user=<id>`
+- `POST /api/v1/tracks/{track}/select?user=<id>`   body `{ "track": "..." }`
 - `GET  /api/v1/concepts?user=<id>`
 - `GET  /api/v1/concepts/{id}?user=<id>`
 - `POST /api/v1/concepts/{id}/introduce?user=<id>`

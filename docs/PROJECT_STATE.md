@@ -15,6 +15,12 @@ History is preserved in `.git`; the old editor code is archived at
 - Learning Engine v1: 8-concept Web Developer chain, deterministic Active
   Recall grading (keyword rubric), knowledge-state transitions, next-concept
   recommendation. Unit + HTTP-flow tests green.
+- Two full mind-map tracks (2026-12-27): **Web Developer** (8 chapters, 42
+  topics) and **Frontend Developer** (8 chapters, 40 topics) in
+  `backend/src/catalog.rs`, transcribed from the owner's mind-map artwork.
+  Track-scoped concepts, chapter/topic gating with progressive disclosure
+  (locked topics 404), track picker + mind-map UI that reveals material only
+  on click/reach. 17 backend tests green.
 - Security layer carried over: rate limiting, hardening headers, request
   timeout/body limits.
 - Frontend (web replacement for MAUI): goal setting, concept path with locked

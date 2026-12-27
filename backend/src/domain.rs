@@ -1,12 +1,16 @@
 use serde::{Deserialize, Serialize};
 
-/// One node of the Web Developer competency map (see docs/specs/learning-engine.md).
+/// One graded node of a learning competency map (see docs/specs/learning-engine.md).
 #[derive(Debug, Clone, Serialize)]
 pub struct Concept {
     pub id: &'static str,
     pub title: &'static str,
     pub objective: &'static str,
     pub prerequisites: &'static [&'static str],
+    /// Learning track this concept belongs to (`web` or `frontend`).
+    pub track: &'static str,
+    /// Mind-map topic this concept proves (one graded node per topic max).
+    pub topic: Option<&'static str>,
 }
 
 /// Mastery evidence state. Transitions are defined in `learning::evaluate`.

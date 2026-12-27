@@ -110,19 +110,54 @@
           <p id="goal-message" class="hint" role="status"></p>
         </section>
 
-        <section class="panel reveal" aria-labelledby="concepts-title">
+        <section class="panel reveal" aria-labelledby="tracks-title">
           <div class="row between">
-            <h2 id="concepts-title">Langkah belajarmu sekarang</h2>
+            <h2 id="tracks-title">Pilih jalur belajarmu</h2>
             <span class="hint" id="progress-label">—</span>
           </div>
           <p class="hint">
-            Domain hanya menampilkan satu langkah aktif dan yang sudah kamu kuasai.
-            Selesaikan langkah ini — materi berikutnya terbuka otomatis. Dua jawaban lolos
-            dengan skor terbaik kuat membuat statusmu <strong>Menguasai</strong>.
+            Dua peta lengkap tersedia. Klik jalur untuk membukanya — materi di dalamnya
+            muncul bertahap mengikuti pemahamanmu, tidak langsung semuanya.
           </p>
           <div class="progress-track" aria-hidden="true">
             <div class="progress-fill" id="progress-fill"></div>
           </div>
+          <div id="track-list" class="track-list">
+            <p class="hint">Memuat jalur…</p>
+          </div>
+        </section>
+
+        <section class="panel reveal" id="map-panel" aria-labelledby="map-title" hidden>
+          <div class="row between">
+            <h2 id="map-title">Peta jalur</h2>
+            <button type="button" class="mini-btn" id="map-back">← Semua jalur</button>
+          </div>
+          <div id="map-list" class="map-list">
+            <p class="hint">Memuat peta…</p>
+          </div>
+        </section>
+
+        <section class="panel reveal" id="lesson-panel" aria-labelledby="lesson-title" hidden>
+          <div class="row between">
+            <h2 id="lesson-title">Materi</h2>
+            <span class="hint" id="lesson-chapter"></span>
+          </div>
+          <p id="lesson-brief" class="lesson-brief"></p>
+          <p class="label" style="margin-bottom: 6px">Yang akan dipelajari di topik ini</p>
+          <ul id="lesson-points" class="lesson-points"></ul>
+          <div id="lesson-action" style="margin-top: 14px"></div>
+        </section>
+
+        <section class="panel reveal" aria-labelledby="concepts-title">
+          <div class="row between">
+            <h2 id="concepts-title">Langkah belajarmu sekarang</h2>
+            <span class="hint" id="step-label">—</span>
+          </div>
+          <p class="hint">
+            Domain hanya menampilkan langkah aktif dan yang sudah kamu kuasai di jalur ini.
+            Selesaikan langkah ini — materi berikutnya terbuka otomatis. Dua jawaban lolos
+            dengan skor terbaik kuat membuat statusmu <strong>Menguasai</strong>.
+          </p>
           <ol id="concept-list" class="concept-list">
             <li class="hint">Memuat langkahmu…</li>
           </ol>

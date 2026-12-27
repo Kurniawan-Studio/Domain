@@ -19,11 +19,15 @@ pub fn router(state: AppState) -> Router {
 fn routes(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
+        .route("/api/v1/tracks", get(list_tracks))
+        .route("/api/v1/tracks/{track}", get(get_track))
+        .route("/api/v1/tracks/{track}/topics/{topic}", get(get_topic))
         .route("/api/v1/concepts", get(list_concepts))
         .route("/api/v1/concepts/{id}", get(get_concept))
         .route("/api/v1/concepts/{id}/introduce", post(introduce))
         .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
         .route("/api/v1/goal", post(set_goal))
+        .route("/api/v1/tracks/{track}/select", post(select_track))
         .route("/api/v1/progress", get(progress))
         .with_state(state)
 }
@@ -32,6 +36,9 @@ fn routes(state: AppState) -> Router {
 pub fn learning_router(state: AppState) -> Router {
     security::apply_security_layers(
         Router::new()
+            .route("/api/v1/tracks", get(list_tracks))
+            .route("/api/v1/tracks/{track}", get(get_track))
+            .route("/api/v1/tracks/{track}/topics/{topic}", get(get_topic))
             .route("/api/v1/concepts", get(list_concepts))
             .route("/api/v1/concepts/{id}", get(get_concept))
             .route("/api/v1/concepts/{id}/introduce", post(introduce))
@@ -86,6 +93,60 @@ async fn health(State(_state): State<AppState>) -> Json<serde_json::Value> {
             "in_memory"
         },
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct SelectTrackRequest {
+    track: String,
+}
+
+async fn list_tracks(
+    State(state): State<AppState>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.list_tracks(&user_of(&query)) {
+        Ok(items) => Ok(Json(serde_json::json!({ "tracks": items }))),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn get_track(
+    State(state): State<AppState>,
+    Path(track): Path<String>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.get_track(&user_of(&query), &track) {
+        Ok(detail) => Ok(Json(
+            serde_json::to_value(detail).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn get_topic(
+    State(state): State<AppState>,
+    Path((track, topic)): Path<(String, String)>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match state.engine.get_topic(&user_of(&query), &track, &topic) {
+        Ok(detail) => Ok(Json(detail)),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn select_track(
+    State(state): State<AppState>,
+    Path(track): Path<String>,
+    Query(query): Query<UserQuery>,
+    Json(body): Json<SelectTrackRequest>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    let _ = body.track;
+    match state.engine.select_track(&user_of(&query), &track) {
+        Ok(summary) => Ok(Json(
+            serde_json::to_value(summary).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
 }
 
 async fn list_concepts(
@@ -265,6 +326,37 @@ mod tests {
         )
         .await;
         assert_eq!(empty.status(), StatusCode::BAD_REQUEST);
+
+        // Tracks: select frontend, locked topic 404s, ready topic opens.
+        let tracks = call(&app, "GET", "/api/v1/tracks?user=u1", None).await;
+        assert_eq!(tracks.status(), StatusCode::OK);
+
+        let select = call(
+            &app,
+            "POST",
+            "/api/v1/tracks/frontend/select?user=u1",
+            Some(r#"{"track":"frontend"}"#),
+        )
+        .await;
+        assert_eq!(select.status(), StatusCode::OK);
+
+        let locked = call(
+            &app,
+            "GET",
+            "/api/v1/tracks/frontend/topics/fe-perf-vitals?user=u1",
+            None,
+        )
+        .await;
+        assert_eq!(locked.status(), StatusCode::NOT_FOUND);
+
+        let open = call(
+            &app,
+            "GET",
+            "/api/v1/tracks/frontend/topics/fe-core-browser?user=u1",
+            None,
+        )
+        .await;
+        assert_eq!(open.status(), StatusCode::OK);
 
         let progress = call(&app, "GET", "/api/v1/progress?user=u1", None).await;
         assert_eq!(progress.status(), StatusCode::OK);
