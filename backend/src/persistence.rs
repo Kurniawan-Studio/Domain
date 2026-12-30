@@ -36,7 +36,7 @@ impl PostgresRepo {
         .bind(email)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(row)
     }
 
@@ -48,7 +48,7 @@ impl PostgresRepo {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(row)
     }
 
@@ -66,7 +66,7 @@ impl PostgresRepo {
         .bind(&user.topics)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(row)
     }
 
@@ -75,7 +75,7 @@ impl PostgresRepo {
             .bind(id)
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -91,7 +91,7 @@ impl PostgresRepo {
         .bind(token.expires_at)
         .execute(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -106,7 +106,7 @@ impl PostgresRepo {
         .bind(token)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(row)
     }
 
@@ -120,7 +120,7 @@ impl PostgresRepo {
             .bind(replaced_by)
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -144,7 +144,7 @@ impl PostgresRepo {
         .bind(keep)
         .execute(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -155,14 +155,14 @@ impl PostgresRepo {
         concept_id: &str,
     ) -> Result<Option<ConceptProgressRow>, EngineError> {
         let row = sqlx::query_as::<_, ConceptProgressRow>(
-            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
+            r#"SELECT user_id, concept_id, state::text AS state, attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
                FROM user_concept_progress WHERE user_id = $1 AND concept_id = $2"#
         )
         .bind(user_id)
         .bind(concept_id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(row)
     }
 
@@ -172,7 +172,7 @@ impl PostgresRepo {
         progress: &ConceptProgress,
     ) -> Result<(), EngineError> {
         sqlx::query(r#"INSERT INTO user_concept_progress (user_id, concept_id, state, attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+               VALUES ($1, $2, $3::knowledge_state, $4, $5, $6, $7, $8, $9, $10, $11)
                ON CONFLICT (user_id, concept_id) DO UPDATE SET
                    state = EXCLUDED.state,
                    attempts = EXCLUDED.attempts,
@@ -197,7 +197,7 @@ impl PostgresRepo {
             .bind(progress.last_reviewed)
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -206,13 +206,13 @@ impl PostgresRepo {
         user_id: Uuid,
     ) -> Result<Vec<ConceptProgressRow>, EngineError> {
         let rows = sqlx::query_as::<_, ConceptProgressRow>(
-            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
+            r#"SELECT user_id, concept_id, state::text AS state, attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
                FROM user_concept_progress WHERE user_id = $1"#
         )
         .bind(user_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
         Ok(rows)
     }
 
@@ -230,7 +230,7 @@ impl PostgresRepo {
             .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(Utc::now))
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -249,7 +249,7 @@ impl PostgresRepo {
         .bind(limit.clamp(1, 2000))
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| EngineError::Validation(e.to_string()))?;
+        .map_err(EngineError::from)?;
 
         Ok(rows
             .into_iter()
@@ -273,7 +273,7 @@ impl PostgresRepo {
             .bind(user_id)
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(row.get::<Option<i64>, _>("count").unwrap_or(0))
     }
 
@@ -285,7 +285,7 @@ impl PostgresRepo {
             .bind(objective)
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -294,7 +294,7 @@ impl PostgresRepo {
             .bind(user_id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(row.map(|r| r.get("objective")))
     }
 
@@ -306,7 +306,7 @@ impl PostgresRepo {
             .bind(track_id)
             .execute(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(())
     }
 
@@ -315,7 +315,7 @@ impl PostgresRepo {
             .bind(user_id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+            .map_err(EngineError::from)?;
         Ok(row.map(|r| r.get("track_id")))
     }
 }

@@ -181,7 +181,7 @@ async function usersList(req: RequestLike, res: ResponseLike): Promise<void> {
       `SELECT u.id, u.name, u.email, u.level, u.topics, u.last_login_at, u.created_at,
               COALESCE(a.attempts, 0)::int AS attempts,
               COALESCE(a.passes, 0)::int AS passes,
-              COALESCE(a.mastered, 0)::int AS mastered,
+              COALESCE(p.mastered, 0)::int AS mastered,
               COALESCE(p.tracked, 0)::int AS tracked_concepts
          FROM users u
          LEFT JOIN (

@@ -30,6 +30,20 @@ Go, Koyeb/Render, Redis, and external AI keys are not part of the product.
 - Only required env: `DATABASE_URL`, `JWT_SECRET` (optional `ADMIN_EMAILS`, `JWT_TTL`).
 - User does not need Termux, Docker, or any extra host.
 
+## Live verification (2026-12-30)
+- Smoke-tested against the real Neon project `Domain` (migrations 0/1/2 applied via sqlx).
+- Verified live: register, login, refresh rotation + reuse rejection, sessions,
+  revoke session, change password, verify, admin platform overview/users/detail,
+  rate limiter blocking, Rust auth rejection, tracks, concepts, concept detail,
+  grading/attempt persistence, analytics, due reviews, progress, graph, goal,
+  track selection; Python health/grade/insight/plan with JWT enforcement.
+- Bugs found and fixed by the live run:
+  - Postgres enum cast on `user_concept_progress.state` insert (`$3::knowledge_state`).
+  - Column alias on enum select prevented reading progress (`state::text AS state`).
+  - Wrong table alias in admin users list (`p.mastered` instead of `a.mastered`).
+  - Persistence errors were wrapped as `Validation` (400 + raw DB text); now `Database` (generic 500).
+- Stale `_sqlx_migrations` row from an older migration set was removed from the Neon DB.
+- Test users and throttle rows created during smoke testing were deleted.
+
 ## Open follow-ups
-- Run end-to-end smoke against a live Neon database before announcing production.
 - Optional: add admin UI page for platform analytics (API already available).
