@@ -52,7 +52,7 @@ def verify_bearer(authorization: str | None, secret: str, now: int | None = None
     if (
         not isinstance(payload, dict)
         or not isinstance(payload.get("sub"), str)
-        or not payload["sub"]
+        or not payload.get("sub")
     ):
         return None
     if payload.get("iss") != "domain-api":

@@ -50,6 +50,11 @@
 
           <fieldset class="survey-group">
             <legend>Topik yang diminati</legend>
+            <!-- Pilihan materi cepat -->
+            <select id="material-select" class="material-select" aria-label="Pilih topik awal">
+              <option value="">-- Pilih topik --</option>
+              ${TOPICS.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')}
+            </select>
             <div class="choice-grid" id="topic-grid">
               <!-- Populated by JS -->
             </div>

@@ -1234,6 +1234,45 @@ async function init(): Promise<void> {
 
   // Topic page
   renderTopics();
+  // --- Menu topik cepat di bawah pilihan ---
+  const fieldset = document.querySelector('fieldset.survey-group');
+  if (fieldset) {
+    const menu = document.createElement('div');
+    menu.id = 'topic-menu';
+    menu.className = 'topic-menu';
+    menu.setAttribute('aria-label', 'Pilih topik cepat');
+    TOPICS.forEach((topic) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-link';
+      btn.dataset.topic = topic.id;
+      btn.textContent = topic.label;
+      btn.style.marginRight = '8px';
+      btn.style.marginBottom = '4px';
+      btn.addEventListener('click', (e) => {
+        const input = fieldset.querySelector(`input[value="${topic.id}"]`);
+        if (input) {
+          input.checked = !input.checked;
+          input.dispatchEvent(new Event('change'));
+        }
+      });
+      menu.appendChild(btn);
+    });
+    fieldset.parentNode.insertBefore(menu, fieldset.nextSibling);
+  }
+  // Material shortcut select – pick a topic quickly and it will be treated as a selected topic
+  const materialSelect = $("#material-select") as HTMLSelectElement | null;
+  if (materialSelect) {
+    materialSelect.addEventListener("change", (e) => {
+      const val = (e.target as HTMLSelectElement).value;
+      if (val && !selectedTopics.includes(val)) {
+        selectedTopics.push(val);
+        renderTopics(); // re‑render so the chosen topic gets the “selected” class
+      }
+      $("#topic-next").disabled = selectedTopics.length === 0;
+    });
+  }
+
   $("#topic-next").addEventListener("click", handleTopicNext);
 
   // Level page
