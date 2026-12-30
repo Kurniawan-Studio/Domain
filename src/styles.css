@@ -353,6 +353,53 @@ fieldset.survey-group > legend {
   margin-top: 10px;
 }
 
+/* Topic selection menu below the fieldset */
+.topic-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.topic-menu .btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.05s ease;
+}
+.topic-menu .btn:hover {
+  background: var(--bg-soft);
+}
+.topic-menu .btn:active {
+  transform: translateY(1px);
+}
+
+/* make the “link” look feel */
+.topic-menu .btn-link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.topic-menu .btn-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* keep the real .btn style for the “Lanjut” button etc., but override if needed */
+.topic-menu .btn-primary {
+  background: var(--green);
+  color: #fff;
+}
+.topic-menu .btn-primary:hover {
+  background: var(--green-dark);
+}
+
 .choice-card {
   display: flex;
   align-items: center;
