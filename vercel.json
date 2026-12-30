@@ -7,17 +7,41 @@
     "api/*.rs": {
       "memory": 1024,
       "maxDuration": 30
+    },
+    "api/*.ts": {
+      "memory": 512,
+      "maxDuration": 15
+    },
+    "api/*.py": {
+      "memory": 512,
+      "maxDuration": 15,
+      "includeFiles": "backend_py/**"
     }
   },
   "rewrites": [
-    {
-      "source": "/api/v1/health",
-      "destination": "/api/health"
-    },
-    {
-      "source": "/api/v1/(.*)",
-      "destination": "/api/learning"
-    }
+    { "source": "/api/v1/health", "destination": "/api/health" },
+
+    { "source": "/api/v1/auth/register", "destination": "/api/auth?action=register" },
+    { "source": "/api/v1/auth/login", "destination": "/api/auth?action=login" },
+    { "source": "/api/v1/auth/refresh", "destination": "/api/auth?action=refresh" },
+    { "source": "/api/v1/auth/logout", "destination": "/api/auth?action=logout" },
+    { "source": "/api/v1/auth/me", "destination": "/api/auth?action=me" },
+    { "source": "/api/v1/auth/sessions", "destination": "/api/auth?action=sessions" },
+    { "source": "/api/v1/auth/revoke_session", "destination": "/api/auth?action=revoke_session" },
+    { "source": "/api/v1/auth/change_password", "destination": "/api/auth?action=change_password" },
+    { "source": "/api/v1/auth/profile", "destination": "/api/auth?action=profile" },
+    { "source": "/api/v1/auth/verify", "destination": "/api/auth?action=verify" },
+
+    { "source": "/api/v1/ai/health", "destination": "/api/ai?action=health" },
+    { "source": "/api/v1/ai/grade", "destination": "/api/ai?action=grade" },
+    { "source": "/api/v1/ai/insight", "destination": "/api/ai?action=insight" },
+    { "source": "/api/v1/ai/plan", "destination": "/api/ai?action=plan" },
+
+    { "source": "/api/v1/platform/overview", "destination": "/api/platform?action=overview" },
+    { "source": "/api/v1/platform/users/(.*)", "destination": "/api/platform?action=user&id=$1" },
+    { "source": "/api/v1/platform/users", "destination": "/api/platform?action=users" },
+
+    { "source": "/api/v1/(.*)", "destination": "/api/learning" }
   ],
   "headers": [
     {
@@ -25,7 +49,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.vercel.app https://*.koyeb.app https://*.onrender.com"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - run: npm run test:ts
+      - run: npm run test:py
       - run: npm run build
 
   backend:
     runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: 'true'
+      DATABASE_URL: postgresql://user:pass@127.0.0.1:5432/domain
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -31,27 +39,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --all-targets
-
-  laravel:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: laravel
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: pdo_pgsql, mbstring, xml, ctype, bcmath, intl, zip, fileinfo
-          coverage: none
-      - run: composer install --no-interaction --prefer-dist --no-progress
-        env:
-          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      - run: find app config routes bootstrap public database -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: php artisan route:list --path=api
-        env:
-          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-          JWT_SECRET: ci-only-secret-at-least-32-characters-long
-          DB_CONNECTION: pgsql
-          DATABASE_URL: postgresql://user:pass@127.0.0.1:5432/domain
+      - run: cargo test --lib

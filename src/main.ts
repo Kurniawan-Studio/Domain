@@ -1,6 +1,4 @@
 const API = ((import.meta as any).env?.VITE_API_URL ?? "").replace(/\/+$/, "") + "/api/v1";
-// Auth is owned by Laravel. When deployed separately (e.g. Koyeb), point this at it.
-const AUTH_API = ((import.meta as any).env?.VITE_AUTH_URL ?? "").replace(/\/+$/, "") + "/api/v1";
 
 // ===== Types =====
 interface Concept {
@@ -84,16 +82,89 @@ interface TopicDetail {
   concept: ConceptDetail | null;
 }
 
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  level: string;
+  topics: string[];
+}
+
 interface AuthResponse {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    level: string;
-    topics: string[];
-  };
+  user: AuthUser;
   access_token: string;
   refresh_token: string;
+}
+
+interface ProfileResponse {
+  user: AuthUser;
+  access_token: string;
+}
+
+interface WeakConcept {
+  concept_id: string;
+  title: string;
+  state: string;
+  attempts: number;
+  passes: number;
+  best_score: number;
+  pass_rate: number;
+}
+
+interface AnalyticsSummary {
+  total_concepts: number;
+  mastered: number;
+  mastery_rate: number;
+  attempts: number;
+  passes: number;
+  pass_rate: number;
+  average_score: number;
+  due_reviews: number;
+  streak_days: number;
+  weak_concepts: WeakConcept[];
+  activity: { date: string; attempts: number; passed: number }[];
+}
+
+interface DueReview {
+  concept: Concept;
+  question: string;
+  state: string;
+  interval_minutes: number;
+  ease_factor: number;
+  repetitions: number;
+  due_at: string;
+  overdue_days: number;
+}
+
+interface DueReviewResponse {
+  reviews: DueReview[];
+  count: number;
+}
+
+interface AiInsight {
+  headline: string;
+  summary: string;
+  readiness_score: number;
+  readiness_label: string;
+  momentum: string;
+  retention_risk: string;
+  due_reviews: number;
+  next_action: { type: string; label: string; detail: string; concept_id?: string };
+  recommendations: { priority: string; title: string; detail: string }[];
+  seven_day_plan: { day: number; theme: string; activity: string; focus: string; minutes: number }[];
+}
+
+interface SemanticGrade {
+  authority: string;
+  score: number;
+  passed: boolean;
+  confidence: number;
+  coverage: number;
+  matched_terms: string[];
+  missing_terms: string[];
+  feedback: string;
+  strengths: string[];
+  improvements: string[];
 }
 
 interface UserProgress {
@@ -176,25 +247,19 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers["Authorization"] = `Bearer ${accessToken}`;
   }
 
-  const isAuth = path.startsWith("/auth/");
-  let url = `${isAuth ? AUTH_API : API}${path}`;
-  // Fallback identity when the server runs without JWT_SECRET configured.
-  if (!isAuth && currentUser?.id) {
-    url += (url.includes("?") ? "&" : "?") + `user=${encodeURIComponent(currentUser.id)}`;
-  }
-
-  const res = await fetch(url, {
+  const noRefresh =
+    path === "/auth/login" || path === "/auth/register" || path === "/auth/refresh";
+  const res = await fetch(`${API}${path}`, {
     headers,
     ...init,
   });
 
-  if (res.status === 401 && refreshToken && !path.includes("/auth/")) {
-    // Try refresh
+  if (res.status === 401 && refreshToken && !noRefresh) {
+    // Try refresh once, then retry the original request.
     const refreshed = await refreshAccessToken();
     if (refreshed) {
-      return api<T>(path, init); // Retry once
+      return api<T>(path, init);
     }
-    // Refresh failed, logout
     await logout();
     throw new Error("Sesi berakhir, silakan login lagi");
   }
@@ -208,6 +273,9 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
       // keep status text
     }
     throw new Error(detail);
+  }
+  if (res.status === 204) {
+    return undefined as T;
   }
   return (await res.json()) as T;
 }
@@ -295,7 +363,10 @@ function clearAuth(): void {
 
 async function logout(): Promise<void> {
   try {
-    await api("/auth/logout", { method: "POST" });
+    await api("/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
   } catch {
     // Ignore
   }
@@ -532,6 +603,24 @@ async function handleRegister(e: SubmitEvent): Promise<void> {
 async function saveSurveyToBackend(): Promise<void> {
   if (!currentUser) return;
   const goalText = `${selectedLevel} — fokus: ${selectedTopics.join(", ")}`;
+
+  try {
+    const profile: Record<string, unknown> = { name: currentUser.name };
+    if (selectedLevel) profile.level = selectedLevel;
+    if (selectedTopics.length > 0) profile.topics = selectedTopics;
+    const updated = await api<ProfileResponse>("/auth/profile", {
+      method: "POST",
+      body: JSON.stringify(profile),
+    });
+    currentUser = updated.user;
+    accessToken = updated.access_token;
+    localStorage.setItem("domain_user", JSON.stringify(currentUser));
+    if (accessToken) localStorage.setItem("domain_access_token", accessToken);
+    applyAuthUI();
+  } catch {
+    // Profil tetap bisa diperbarui nanti; jangan blokir onboarding.
+  }
+
   try {
     await api("/goal", {
       method: "POST",
@@ -551,33 +640,193 @@ function handleAuthBack(): void {
 async function loadDashboard(): Promise<void> {
   if (!currentUser) return;
 
-  try {
-    // Load tracks
-    const tracksData = await api<{ tracks: TrackSummary[] }>("/tracks");
-    renderDashboardTracks(tracksData.tracks);
+  const [tracksRes, progressRes, analyticsRes, reviewsRes] = await Promise.allSettled([
+    api<{ tracks: TrackSummary[] }>("/tracks"),
+    api<{ mastered: number; attempts: number; next?: Concept }>("/progress"),
+    api<AnalyticsSummary>("/analytics"),
+    api<DueReviewResponse>("/reviews/due?limit=5"),
+  ]);
 
-    // Load progress
-    const progress = await api<{ mastered: number; attempts: number; next?: Concept }>("/progress");
-    $("#stat-concepts").textContent = String(progress.mastered);
-    $("#stat-topics").textContent = String(progress.mastered); // Simplified
-
-    // Load next concept
-    if (progress.next) {
-      $("#continue-learning").innerHTML = `
-        <div class="choice-card" style="cursor: pointer;" id="next-concept-card">
-          <span><strong>${progress.next.title}</strong></span>
-          <small>Langkah selanjutmu</small>
-        </div>
-      `;
-      $("#next-concept-card")?.addEventListener("click", () => {
-        openRecallProgress(progress.next!);
-      });
-    } else {
-      $("#continue-learning").textContent = "Semua konsep awal sudah dikuasai! Pilih jalur di atas untuk lanjut.";
+  let selectedTrackId: string | null = null;
+  if (tracksRes.status === "fulfilled") {
+    const tracks = tracksRes.value.tracks;
+    renderDashboardTracks(tracks);
+    const selected = tracks.find((t) => t.selected);
+    if (selected) {
+      selectedTrackId = selected.id;
+      activeTrackId = selected.id;
     }
-  } catch (error) {
-    showToast(`Gagal memuat dashboard: ${(error as Error).message}`, "error");
+  } else {
+    $("#dashboard-tracks").textContent = `Gagal memuat jalur: ${(tracksRes.reason as Error).message}`;
   }
+
+  let mastered = 0;
+  if (progressRes.status === "fulfilled") {
+    mastered = progressRes.value.mastered;
+    const next = progressRes.value.next;
+    if (next) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "choice-card";
+      card.id = "next-concept-card";
+      const title = document.createElement("span");
+      const strong = document.createElement("strong");
+      strong.textContent = next.title;
+      title.append(strong);
+      const small = document.createElement("small");
+      small.textContent = "Langkah selanjutmu";
+      card.append(title, small);
+      card.addEventListener("click", () => openRecallProgress(next));
+      $("#continue-learning").replaceChildren(card);
+    } else {
+      $("#continue-learning").textContent =
+        "Semua konsep awal sudah dikuasai! Pilih jalur di atas atau kerjakan tinjauan jatuh tempo.";
+    }
+  } else {
+    $("#continue-learning").textContent = "Belum bisa memuat langkah berikutnya.";
+  }
+
+  if (analyticsRes.status === "fulfilled") {
+    const analytics = analyticsRes.value;
+    $("#stat-concepts").textContent = String(analytics.mastered);
+    $("#stat-topics").textContent = String(analytics.mastered);
+    $("#stat-streak").textContent = String(analytics.streak_days);
+  } else {
+    $("#stat-concepts").textContent = String(mastered);
+    $("#stat-topics").textContent = String(mastered);
+    $("#stat-streak").textContent = "0";
+  }
+
+  const dueCount = reviewsRes.status === "fulfilled" ? reviewsRes.value.count : 0;
+  if (reviewsRes.status === "fulfilled") {
+    renderDueReviews(reviewsRes.value.reviews);
+  } else {
+    $("#due-reviews").textContent = "Antrean tinjauan belum bisa dimuat.";
+  }
+
+  const analytics = analyticsRes.status === "fulfilled" ? analyticsRes.value : null;
+  const progress = progressRes.status === "fulfilled" ? progressRes.value : { mastered, attempts: 0 };
+  void loadAiInsight(analytics, progress, dueCount);
+
+  if (selectedTrackId) {
+    const [trackResult] = await Promise.allSettled([
+      openTrack(selectedTrackId, false),
+      refreshConcepts(),
+    ]);
+    if (trackResult.status === "rejected") {
+      showToast(`Gagal memuat peta: ${(trackResult.reason as Error).message}`, "error");
+    }
+  }
+}
+
+function renderDueReviews(reviews: DueReview[]): void {
+  const wrap = $("#due-reviews");
+  wrap.replaceChildren();
+  if (reviews.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "Tidak ada tinjauan jatuh tempo. Jadwal SM-2 kamu sedang rapi.";
+    wrap.append(hint);
+    return;
+  }
+
+  for (const review of reviews) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "choice-card due-card";
+    const title = document.createElement("span");
+    const strong = document.createElement("strong");
+    strong.textContent = review.concept.title;
+    title.append(strong);
+    const small = document.createElement("small");
+    const overdue = review.overdue_days > 0 ? ` · terlambat ${review.overdue_days} hari` : " · jatuh tempo hari ini";
+    small.textContent = `${STATE_LABELS[review.state] ?? review.state}${overdue}`;
+    card.append(title, small);
+    card.addEventListener("click", () => openRecallProgress(review.concept));
+    wrap.append(card);
+  }
+}
+
+async function loadAiInsight(
+  analytics: AnalyticsSummary | null,
+  progress: { mastered: number; attempts: number; next?: Concept },
+  dueCount: number,
+): Promise<void> {
+  const wrap = $("#ai-coach");
+  const loading = document.createElement("p");
+  loading.className = "hint";
+  loading.textContent = "Menyusun rencana belajar...";
+  wrap.replaceChildren(loading);
+
+  try {
+    const insight = await api<AiInsight>("/ai/insight", {
+      method: "POST",
+      body: JSON.stringify({
+        analytics: analytics ?? {},
+        progress,
+        due_reviews: dueCount,
+        user: { name: currentUser?.name, level: currentUser?.level },
+      }),
+    });
+    renderAiInsight(insight);
+  } catch {
+    wrap.textContent = "AI Coach sedang tidak tersedia. Progres belajarmu tetap tersimpan.";
+  }
+}
+
+function renderAiInsight(insight: AiInsight): void {
+  const wrap = $("#ai-coach");
+  wrap.replaceChildren();
+
+  const head = document.createElement("div");
+  head.className = "coach-head";
+  const headline = document.createElement("strong");
+  headline.textContent = insight.headline;
+  const badge = document.createElement("span");
+  badge.className = "chip";
+  badge.textContent = `Kesiapan ${insight.readiness_score}/100`;
+  head.append(headline, badge);
+
+  const summary = document.createElement("p");
+  summary.className = "hint";
+  summary.textContent = insight.summary;
+
+  const next = document.createElement("div");
+  next.className = "coach-next";
+  const nextLabel = document.createElement("strong");
+  nextLabel.textContent = `Langkah sekarang: ${insight.next_action.label}`;
+  const nextDetail = document.createElement("small");
+  nextDetail.textContent = insight.next_action.detail;
+  next.append(nextLabel, nextDetail);
+
+  const recTitle = document.createElement("p");
+  recTitle.className = "label";
+  recTitle.textContent = "Rekomendasi";
+  const recList = document.createElement("ul");
+  recList.className = "coach-list";
+  for (const rec of insight.recommendations.slice(0, 4)) {
+    const li = document.createElement("li");
+    const strong = document.createElement("strong");
+    strong.textContent = `${rec.title} — `;
+    li.append(strong, document.createTextNode(rec.detail));
+    recList.append(li);
+  }
+
+  const details = document.createElement("details");
+  details.className = "coach-plan";
+  const planSummary = document.createElement("summary");
+  planSummary.textContent = "Rencana belajar 7 hari";
+  const planList = document.createElement("ol");
+  for (const day of insight.seven_day_plan) {
+    const li = document.createElement("li");
+    const strong = document.createElement("strong");
+    strong.textContent = `${day.theme} (${day.minutes} mnt) — `;
+    li.append(strong, document.createTextNode(`${day.activity} Fokus: ${day.focus}.`));
+    planList.append(li);
+  }
+  details.append(planSummary, planList);
+
+  wrap.append(head, summary, next, recTitle, recList, details);
 }
 
 function renderDashboardTracks(tracks: TrackSummary[]): void {
@@ -711,59 +960,6 @@ async function refreshConcepts(): Promise<void> {
   if (activeConcept) {
     const fresh = data.concepts.find((c) => c.concept.id === activeConcept?.concept.id);
     if (fresh) activeConcept = fresh;
-  }
-}
-
-async function refreshTracks(): Promise<void> {
-  const data = await api<{ tracks: TrackSummary[] }>(`/tracks`);
-  renderTracks(data.tracks);
-
-  const selected = data.tracks.find((t) => t.selected);
-  if (selected) {
-    activeTrackId = selected.id;
-    $("#progress-label").textContent = `${selected.title} · ${selected.mastered_topics}/${selected.topics} topik`;
-    const pct = selected.topics > 0 ? Math.round((selected.mastered_topics / selected.topics) * 100) : 0;
-    ($("#progress-fill") as HTMLElement).style.width = `${pct}%`;
-    await openTrack(selected.id, false);
-  } else {
-    $("#progress-label").textContent = "Pilih satu jalur untuk mulai";
-    ($("#progress-fill") as HTMLElement).style.width = "0%";
-  }
-  await refreshConcepts();
-}
-
-function renderTracks(tracks: TrackSummary[]): void {
-  const wrap = $("#track-list");
-  wrap.replaceChildren();
-
-  for (const track of tracks) {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "track-card" + (track.selected ? " is-selected" : "");
-    card.dataset.trackId = track.id;
-
-    const head = document.createElement("span");
-    head.className = "track-head";
-    const title = document.createElement("strong");
-    title.textContent = track.title;
-    const badge = document.createElement("span");
-    badge.className = "chip" + (track.selected ? "" : " locked");
-    badge.textContent = track.selected ? "Jalur aktif" : "Buka peta";
-    head.append(title, badge);
-
-    const sub = document.createElement("span");
-    sub.className = "track-sub";
-    sub.textContent = track.subtitle;
-
-    const meta = document.createElement("span");
-    meta.className = "track-meta";
-    meta.textContent =
-      `${track.chapters} bab · ${track.topics} topik` +
-      (track.mastered_topics > 0 ? ` · ${track.mastered_topics} dikuasai` : "");
-
-    card.append(head, sub, meta);
-    card.addEventListener("click", () => void selectTrack(track.id));
-    wrap.append(card);
   }
 }
 
@@ -938,10 +1134,12 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
   const answerEl = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
   const errorEl = $("#recall-error");
   const answer = answerEl?.value.trim() ?? "";
+  const aiEl = $("#recall-ai");
 
   try {
+    const concept = activeConcept;
     const outcome = await api<AttemptOutcome>(
-      `/concepts/${encodeURIComponent(activeConcept.concept.id)}/attempts`,
+      `/concepts/${encodeURIComponent(concept.concept.id)}/attempts`,
       { method: "POST", body: JSON.stringify({ answer }) },
     );
 
@@ -956,10 +1154,33 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
       ? `Berikutnya: ${outcome.next.title}.`
       : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun.";
 
+    if (aiEl) {
+      aiEl.hidden = false;
+      aiEl.textContent = "AI Coach sedang menganalisis jawabanmu...";
+    }
+    const semantic = await api<SemanticGrade>("/ai/grade", {
+      method: "POST",
+      body: JSON.stringify({
+        title: concept.concept.title,
+        objective: concept.concept.objective,
+        question: concept.question,
+        answer,
+      }),
+    }).catch(() => null);
+
+    if (aiEl) {
+      if (semantic) {
+        const missing = semantic.missing_terms.length > 0
+          ? ` Istilah yang belum muncul: ${semantic.missing_terms.slice(0, 4).join(", ")}.`
+          : "";
+        aiEl.textContent = `AI Coach (formatif, bukan penentu mastery): ${semantic.feedback} Skor semantik ${semantic.score}/100, cakupan ${Math.round(semantic.coverage * 100)}%.${missing}`;
+      } else {
+        aiEl.hidden = true;
+      }
+    }
+
     if (answerEl) answerEl.value = "";
-    await refreshTracks();
-    if (activeTrackId) await openTrack(activeTrackId, false);
-    await loadDashboard(); // Update stats
+    await loadDashboard(); // Refresh stats, review queue, peta, konsep, dan AI insight
   } catch (error) {
     errorEl.hidden = false;
     errorEl.textContent = (error as Error).message;
@@ -1016,7 +1237,7 @@ async function init(): Promise<void> {
   $("#map-back").addEventListener("click", () => {
     $("#map-panel").hidden = true;
     $("#lesson-panel").hidden = true;
-    $("#tracks-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   // Check for existing session

@@ -80,8 +80,6 @@ pub fn health_router(state: AppState) -> Router {
 #[derive(Debug, Deserialize)]
 struct UserQuery {
     #[serde(default)]
-    user: Option<String>,
-    #[serde(default)]
     days: Option<i64>,
     #[serde(default)]
     limit: Option<usize>,
@@ -104,7 +102,7 @@ fn engine_error(error: EngineError) -> ApiError {
     api_error(status, error.to_string())
 }
 
-/// Verify an HS256 JWT issued by the Laravel auth service and return `sub`.
+/// Verify an HS256 JWT issued by the TypeScript auth service and return `sub`.
 fn verify_jwt(token: &str, secret: &str) -> Option<Uuid> {
     let mut parts = token.split('.');
     let header_b64 = parts.next()?;
@@ -116,6 +114,13 @@ fn verify_jwt(token: &str, secret: &str) -> Option<Uuid> {
 
     let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let signature = engine.decode(sig_b64).ok()?;
+
+    // Only HS256 is accepted; this also blocks `alg: none` confusion attempts.
+    let header_bytes = engine.decode(header_b64).ok()?;
+    let header: serde_json::Value = serde_json::from_slice(&header_bytes).ok()?;
+    if header.get("alg").and_then(|v| v.as_str()) != Some("HS256") {
+        return None;
+    }
 
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).ok()?;
     mac.update(header_b64.as_bytes());
@@ -135,30 +140,29 @@ fn verify_jwt(token: &str, secret: &str) -> Option<Uuid> {
     Uuid::parse_str(sub).ok()
 }
 
-/// Resolve the authenticated user from a Bearer token (Laravel JWT).
-/// In development / deployments without JWT_SECRET configured, the `user`
-/// query parameter remains supported as a fallback.
-fn user_id(headers: &HeaderMap, q: &UserQuery) -> Result<Uuid, ApiError> {
-    let bearer = headers
+/// Resolve the authenticated user from a Bearer token issued by the
+/// TypeScript auth service. The shared `JWT_SECRET` is mandatory: there is no
+/// spoofable `?user=` fallback.
+fn user_id(headers: &HeaderMap, _q: &UserQuery) -> Result<Uuid, ApiError> {
+    let token = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| {
             v.strip_prefix("Bearer ")
                 .or_else(|| v.strip_prefix("bearer "))
-        });
+        })
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "authentication required"))?;
 
     let secret = std::env::var("JWT_SECRET").unwrap_or_default();
-    if !secret.is_empty()
-        && let Some(token) = bearer
-    {
-        return verify_jwt(token.trim(), &secret)
-            .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "invalid or expired token"));
+    if secret.trim().is_empty() {
+        return Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "JWT_SECRET is not configured",
+        ));
     }
 
-    q.user
-        .as_ref()
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "authentication required"))
+    verify_jwt(token.trim(), &secret)
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "invalid or expired token"))
 }
 
 async fn health(State(_state): State<AppState>) -> Json<serde_json::Value> {
@@ -391,5 +395,63 @@ async fn learning_path(
     match state.engine.learning_path(uid, target).await {
         Ok(path) => Ok(Json(path)),
         Err(e) => Err(engine_error(e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &str = "unit-test-secret-at-least-32-characters!";
+    const USER: &str = "11111111-1111-4111-8111-111111111111";
+
+    fn make_token(secret: &str, alg: &str, exp_offset: i64) -> String {
+        let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let header = engine.encode(serde_json::json!({ "alg": alg, "typ": "JWT" }).to_string());
+        let payload = engine.encode(
+            serde_json::json!({
+                "sub": USER,
+                "exp": chrono::Utc::now().timestamp() + exp_offset,
+                "iss": "domain-api"
+            })
+            .to_string(),
+        );
+        let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).unwrap();
+        mac.update(header.as_bytes());
+        mac.update(b".");
+        mac.update(payload.as_bytes());
+        let sig = engine.encode(mac.finalize().into_bytes());
+        format!("{header}.{payload}.{sig}")
+    }
+
+    #[test]
+    fn accepts_typescript_compatible_hs256_token() {
+        let token = make_token(SECRET, "HS256", 60);
+        assert_eq!(
+            verify_jwt(&token, SECRET),
+            Some(Uuid::parse_str(USER).unwrap())
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_secret_and_expired_token() {
+        let token = make_token(SECRET, "HS256", 60);
+        assert_eq!(verify_jwt(&token, "different-secret"), None);
+        let expired = make_token(SECRET, "HS256", -1);
+        assert_eq!(verify_jwt(&expired, SECRET), None);
+    }
+
+    #[test]
+    fn rejects_alg_none_and_malformed_tokens() {
+        assert_eq!(verify_jwt("not-a-jwt", SECRET), None);
+        let header = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(serde_json::json!({ "alg": "none", "typ": "JWT" }).to_string());
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            serde_json::json!({ "sub": USER, "exp": chrono::Utc::now().timestamp() + 60 })
+                .to_string(),
+        );
+        assert_eq!(verify_jwt(&format!("{header}.{payload}."), SECRET), None);
+        let extra = format!("{}.{}.{}.extra", header, payload, "sig");
+        assert_eq!(verify_jwt(&extra, SECRET), None);
     }
 }

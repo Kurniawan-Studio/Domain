@@ -202,6 +202,73 @@
           <h2 class="section-title" style="margin-top: 28px;">Lanjutkan Belajar</h2>
           <div id="continue-learning" class="hint">Memuat langkah selanjutnya...</div>
 
+          <h2 class="section-title" style="margin-top: 28px;">Tinjauan Spaced Repetition</h2>
+          <div id="due-reviews" class="review-list">
+            <p class="hint">Memuat antrean tinjauan...</p>
+          </div>
+
+          <h2 class="section-title" style="margin-top: 28px;">AI Learning Coach</h2>
+          <div id="ai-coach" class="coach-card">
+            <p class="hint">Menyusun rencana belajar...</p>
+          </div>
+
+          <section class="panel dashboard-subpanel" id="map-panel" aria-labelledby="map-title" hidden>
+            <div class="row between">
+              <h2 id="map-title">Peta jalur</h2>
+              <button type="button" class="mini-btn" id="map-back">← Ringkasan</button>
+            </div>
+            <div id="map-list" class="map-list">
+              <p class="hint">Memuat peta…</p>
+            </div>
+          </section>
+
+          <section class="panel dashboard-subpanel" id="lesson-panel" aria-labelledby="lesson-title" hidden>
+            <div class="row between">
+              <h2 id="lesson-title">Materi</h2>
+              <span class="hint" id="lesson-chapter"></span>
+            </div>
+            <p id="lesson-brief" class="lesson-brief"></p>
+            <p class="label" style="margin-bottom: 6px">Yang akan dipelajari di topik ini</p>
+            <ul id="lesson-points" class="lesson-points"></ul>
+            <div id="lesson-action" style="margin-top: 14px"></div>
+          </section>
+
+          <section class="panel dashboard-subpanel" aria-labelledby="concepts-title">
+            <div class="row between">
+              <h2 id="concepts-title">Langkah belajarmu sekarang</h2>
+              <span class="hint" id="step-label">—</span>
+            </div>
+            <p class="hint">
+              Selesaikan langkah aktif — materi berikutnya terbuka otomatis. Dua jawaban lolos
+              dengan skor terbaik kuat membuat statusmu <strong>Menguasai</strong>.
+            </p>
+            <ol id="concept-list" class="concept-list">
+              <li class="hint">Memuat langkahmu…</li>
+            </ol>
+          </section>
+
+          <section class="panel dashboard-subpanel" id="recall-panel" aria-labelledby="recall-title" hidden>
+            <h2 id="recall-title">Active Recall</h2>
+            <p id="recall-question" class="question"></p>
+            <form id="recall-form">
+              <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
+              <textarea
+                id="recall-answer"
+                rows="5"
+                maxlength="4000"
+                placeholder="Jelaskan konsepnya, sebutkan istilah kuncinya…"
+              ></textarea>
+              <p id="recall-error" class="error" role="alert" hidden></p>
+              <button type="submit" class="btn">Periksa jawaban</button>
+            </form>
+            <div id="recall-result" hidden>
+              <p><strong id="recall-score"></strong> <span id="recall-state" class="chip"></span></p>
+              <p id="recall-next" class="hint"></p>
+              <p id="recall-ai" class="coach-note" hidden></p>
+              <button type="button" id="recall-again" class="btn btn-quiet">Coba lagi konsep ini</button>
+            </div>
+          </section>
+
           <button type="button" class="btn btn-quiet btn-block" id="logout-btn" style="margin-top: 24px;">Keluar</button>
         </section>
       </main>
