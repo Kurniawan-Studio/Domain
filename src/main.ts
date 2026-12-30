@@ -1244,7 +1244,7 @@ async function init(): Promise<void> {
     TOPICS.forEach((topic) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn btn-link';
+      btn.className = 'btn';
       btn.dataset.topic = topic.id;
       btn.textContent = topic.label;
       btn.style.marginRight = '8px';
