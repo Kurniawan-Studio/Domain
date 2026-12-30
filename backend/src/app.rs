@@ -94,12 +94,18 @@ fn api_error(status: StatusCode, message: impl Into<String>) -> ApiError {
 }
 
 fn engine_error(error: EngineError) -> ApiError {
-    let status = if error.is_not_found() {
-        StatusCode::NOT_FOUND
-    } else {
-        StatusCode::BAD_REQUEST
-    };
-    api_error(status, error.to_string())
+    match &error {
+        EngineError::NotFound(_) => api_error(StatusCode::NOT_FOUND, error.to_string()),
+        EngineError::Validation(_) => api_error(StatusCode::BAD_REQUEST, error.to_string()),
+        EngineError::Database(source) => {
+            // Never expose raw SQL/driver details to clients; keep them in logs.
+            eprintln!("database error: {source}");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "terjadi kesalahan pada server",
+            )
+        }
+    }
 }
 
 /// Verify an HS256 JWT issued by the TypeScript auth service and return `sub`.
@@ -130,14 +136,42 @@ fn verify_jwt(token: &str, secret: &str) -> Option<Uuid> {
 
     let payload_bytes = engine.decode(payload_b64).ok()?;
     let payload: serde_json::Value = serde_json::from_slice(&payload_bytes).ok()?;
+    if payload.get("iss").and_then(|v| v.as_str()) != Some("domain-api") {
+        return None;
+    }
     let now = chrono::Utc::now().timestamp();
-    if let Some(exp) = payload.get("exp").and_then(|v| v.as_i64())
-        && exp <= now
+    let exp = payload.get("exp").and_then(|v| v.as_i64())?;
+    if exp <= now {
+        return None;
+    }
+    if let Some(nbf) = payload.get("nbf").and_then(|v| v.as_i64())
+        && nbf > now + 60
     {
         return None;
     }
     let sub = payload.get("sub")?.as_str()?;
     Uuid::parse_str(sub).ok()
+}
+
+/// Load the shared signing secret and fail closed when it is missing, or when
+/// it is too short on Vercel production/preview deployments.
+fn jwt_secret() -> Result<String, ApiError> {
+    let secret = std::env::var("JWT_SECRET")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let vercel_env = std::env::var("VERCEL_ENV")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    let strict = vercel_env == "production" || vercel_env == "preview";
+    if secret.is_empty() || (strict && secret.len() < 32) {
+        return Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "authentication is not configured",
+        ));
+    }
+    Ok(secret)
 }
 
 /// Resolve the authenticated user from a Bearer token issued by the
@@ -153,14 +187,7 @@ fn user_id(headers: &HeaderMap, _q: &UserQuery) -> Result<Uuid, ApiError> {
         })
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "authentication required"))?;
 
-    let secret = std::env::var("JWT_SECRET").unwrap_or_default();
-    if secret.trim().is_empty() {
-        return Err(api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "JWT_SECRET is not configured",
-        ));
-    }
-
+    let secret = jwt_secret()?;
     verify_jwt(token.trim(), &secret)
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "invalid or expired token"))
 }
@@ -405,23 +432,32 @@ mod tests {
     const SECRET: &str = "unit-test-secret-at-least-32-characters!";
     const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-    fn make_token(secret: &str, alg: &str, exp_offset: i64) -> String {
+    fn make_token_parts(
+        secret: &str,
+        alg: &str,
+        issuer: Option<&str>,
+        exp_offset: Option<i64>,
+    ) -> String {
         let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
         let header = engine.encode(serde_json::json!({ "alg": alg, "typ": "JWT" }).to_string());
-        let payload = engine.encode(
-            serde_json::json!({
-                "sub": USER,
-                "exp": chrono::Utc::now().timestamp() + exp_offset,
-                "iss": "domain-api"
-            })
-            .to_string(),
-        );
+        let mut claims = serde_json::json!({ "sub": USER });
+        if let Some(issuer) = issuer {
+            claims["iss"] = serde_json::Value::String(issuer.to_owned());
+        }
+        if let Some(offset) = exp_offset {
+            claims["exp"] = serde_json::json!(chrono::Utc::now().timestamp() + offset);
+        }
+        let payload = engine.encode(claims.to_string());
         let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).unwrap();
         mac.update(header.as_bytes());
         mac.update(b".");
         mac.update(payload.as_bytes());
         let sig = engine.encode(mac.finalize().into_bytes());
         format!("{header}.{payload}.{sig}")
+    }
+
+    fn make_token(secret: &str, alg: &str, exp_offset: i64) -> String {
+        make_token_parts(secret, alg, Some("domain-api"), Some(exp_offset))
     }
 
     #[test]
@@ -453,5 +489,15 @@ mod tests {
         assert_eq!(verify_jwt(&format!("{header}.{payload}."), SECRET), None);
         let extra = format!("{}.{}.{}.extra", header, payload, "sig");
         assert_eq!(verify_jwt(&extra, SECRET), None);
+    }
+
+    #[test]
+    fn rejects_tokens_without_expiry_or_with_foreign_issuer() {
+        let no_exp = make_token_parts(SECRET, "HS256", Some("domain-api"), None);
+        assert_eq!(verify_jwt(&no_exp, SECRET), None);
+        let foreign = make_token_parts(SECRET, "HS256", Some("someone-else"), Some(60));
+        assert_eq!(verify_jwt(&foreign, SECRET), None);
+        let missing_iss = make_token_parts(SECRET, "HS256", None, Some(60));
+        assert_eq!(verify_jwt(&missing_iss, SECRET), None);
     }
 }

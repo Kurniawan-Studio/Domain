@@ -10,9 +10,14 @@ import time
 from typing import Any
 
 
+_B64URL = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+
+
 def _b64decode(segment: str) -> bytes:
+    if not segment or any(char not in _B64URL for char in segment):
+        raise ValueError("invalid base64url segment")
     padding = "=" * (-len(segment) % 4)
-    return base64.urlsafe_b64decode(segment + padding)
+    return base64.b64decode(segment + padding, altchars=b"-_", validate=True)
 
 
 def verify_bearer(authorization: str | None, secret: str, now: int | None = None) -> dict[str, Any] | None:
@@ -44,13 +49,19 @@ def verify_bearer(authorization: str | None, secret: str, now: int | None = None
     except Exception:
         return None
 
-    if not isinstance(payload, dict) or not isinstance(payload.get("sub"), str):
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("sub"), str)
+        or not payload["sub"]
+    ):
+        return None
+    if payload.get("iss") != "domain-api":
         return None
     current = int(time.time()) if now is None else now
     exp = payload.get("exp")
-    if isinstance(exp, (int, float)) and exp <= current:
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)) or exp <= current:
         return None
     nbf = payload.get("nbf")
-    if isinstance(nbf, (int, float)) and nbf > current + 60:
+    if not isinstance(nbf, bool) and isinstance(nbf, (int, float)) and nbf > current + 60:
         return None
     return payload

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { accessTokenTtlMinutes, jwtSecret } from './db';
 import { adminEmails } from './validation';
@@ -14,7 +14,7 @@ export type RequestLike = {
   url?: string;
   headers: Record<string, string | string[] | undefined>;
   query: Record<string, string | string[] | undefined>;
-  body: any;
+  body?: any;
 };
 
 export type ResponseLike = {
@@ -76,15 +76,17 @@ export function signJwt(userId: string, claims: Record<string, unknown> = {}): s
   const now = Math.floor(Date.now() / 1000);
   const ttl = accessTokenTtlMinutes() * 60;
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  // Fixed claims are written last so caller-supplied claims can never override
+  // the subject, issuer, or expiry.
   const payload = b64url(
     JSON.stringify({
+      ...claims,
       iss: 'domain-api',
       sub: userId,
       iat: now,
       nbf: now,
       exp: now + ttl,
       jti: randomUUID(),
-      ...claims,
     }),
   );
   const signature = createHmac('sha256', jwtSecret())
@@ -94,6 +96,7 @@ export function signJwt(userId: string, claims: Record<string, unknown> = {}): s
 }
 
 export function verifyJwt(token: string): { sub: string; [key: string]: unknown } | null {
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
@@ -111,9 +114,12 @@ export function verifyJwt(token: string): { sub: string; [key: string]: unknown 
     const head = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
     if (!head || head.alg !== 'HS256') return null;
     const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (typeof decoded.sub !== 'string') return null;
+    if (typeof decoded.sub !== 'string' || decoded.sub.length === 0) return null;
+    if (decoded.iss !== 'domain-api') return null;
     const now = Math.floor(Date.now() / 1000);
-    if (typeof decoded.exp === 'number' && decoded.exp <= now) return null;
+    if (typeof decoded.exp !== 'number' || !Number.isFinite(decoded.exp) || decoded.exp <= now) {
+      return null;
+    }
     if (typeof decoded.nbf === 'number' && decoded.nbf > now + 60) return null;
     return decoded;
   } catch {
@@ -126,6 +132,27 @@ export function bearerToken(req: RequestLike): string | null {
   if (!header) return null;
   const match = header.match(/^Bearer\s+(.+)$/i);
   return match ? match[1].trim() : null;
+}
+
+/**
+ * Best-effort client identity for throttling only, mirroring the Rust core:
+ * `x-real-ip` is preferred because the proxy overwrites it; the *last* entry
+ * of `x-forwarded-for` is appended by the proxy, while the first is
+ * client-controlled.
+ */
+export function clientKey(req: RequestLike): string {
+  const realIp = headerValue(req, 'x-real-ip')?.trim();
+  if (realIp) return realIp.slice(0, 100);
+  const forwarded = headerValue(req, 'x-forwarded-for');
+  if (forwarded) {
+    const parts = forwarded
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const lastHop = parts[parts.length - 1];
+    if (lastHop) return lastHop.slice(0, 100);
+  }
+  return 'local';
 }
 
 export function currentUserId(req: RequestLike): string | null {
@@ -163,6 +190,14 @@ export function newRefreshToken(): string {
   return randomBytes(48).toString('hex');
 }
 
+/**
+ * Refresh tokens are stored only as SHA-256 digests, so a database leak does
+ * not hand out usable sessions.
+ */
+export function hashRefreshToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
 export async function revokeOldRefreshTokens(
   pool: Pool,
   userId: string,
@@ -189,7 +224,7 @@ export async function issueRefreshToken(pool: Pool, userId: string): Promise<str
   await pool.query(
     `INSERT INTO refresh_tokens (id, user_id, token, expires_at)
      VALUES ($1, $2, $3, NOW() + ($4 || ' days')::interval)`,
-    [randomUUID(), userId, token, String(REFRESH_TTL_DAYS)],
+    [randomUUID(), userId, hashRefreshToken(token), String(REFRESH_TTL_DAYS)],
   );
   await revokeOldRefreshTokens(pool, userId);
   return token;

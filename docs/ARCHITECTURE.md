@@ -17,8 +17,17 @@ Browser (Vite PWA)
 
 ## Trust boundaries
 - **TypeScript auth** is the only token issuer. It hashes passwords with scrypt
-  and stores random 48-byte opaque refresh tokens in `refresh_tokens`; each
-  token is rotated on use and revoked after reuse or logout.
+  and stores SHA-256 digests of random 48-byte refresh tokens in
+  `refresh_tokens`; each token is rotated on use, and presenting an old rotated
+  token (after a 60-second concurrency grace window) revokes every active
+  session for that user. Auth endpoints are throttled with a PostgreSQL
+  fixed-window counter (`auth_rate_limits`).
+- **JWT contract**: HS256 only, `iss=domain-api`, mandatory `exp`, bounded `nbf`;
+  enforced identically by TypeScript, Rust, and Python. `JWT_SECRET` must be at
+  least 32 characters on Vercel production/preview and missing secrets fail
+  closed.
+- **Error hygiene**: Rust never returns raw SQLx/driver errors; clients receive
+  a generic 500 while details go to server logs.
 - **Rust core** verifies HS256 JWT with shared `JWT_SECRET`; rejects `alg:none`,
   expired tokens, and missing bearer. It is the sole authority for mastery,
   scores, and SM-2 scheduling.

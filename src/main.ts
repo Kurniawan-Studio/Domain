@@ -831,21 +831,42 @@ function renderAiInsight(insight: AiInsight): void {
 
 function renderDashboardTracks(tracks: TrackSummary[]): void {
   const wrap = $("#dashboard-tracks");
-  wrap.innerHTML = "";
+  wrap.replaceChildren();
   tracks.forEach((track) => {
     const card = document.createElement("button");
     card.type = "button";
     card.className = `track-card${track.selected ? " is-selected" : ""}${!track.ready ? " locked" : ""}`;
     card.disabled = !track.ready;
-    card.innerHTML = `
-      <div class="track-head">
-        <strong>${track.title}</strong>
-        <span class="chip${track.selected ? "" : " locked"}">${track.selected ? "Jalur aktif" : track.ready ? "Buka peta" : "Terkunci"}</span>
-      </div>
-      <span class="track-sub">${track.subtitle}</span>
-      <span class="track-meta">${track.chapters} bab · ${track.topics} topik${track.mastered_topics > 0 ? ` · ${track.mastered_topics} dikuasai` : ""}</span>
-      <div class="progress-track"><div class="progress-fill" style="width: ${track.topics > 0 ? Math.round((track.mastered_topics / track.topics) * 100) : 0}%"></div></div>
-    `;
+
+    const head = document.createElement("div");
+    head.className = "track-head";
+    const title = document.createElement("strong");
+    title.textContent = track.title;
+    const chip = document.createElement("span");
+    chip.className = `chip${track.selected ? "" : " locked"}`;
+    chip.textContent = track.selected ? "Jalur aktif" : track.ready ? "Buka peta" : "Terkunci";
+    head.append(title, chip);
+
+    const sub = document.createElement("span");
+    sub.className = "track-sub";
+    sub.textContent = track.subtitle;
+
+    const meta = document.createElement("span");
+    meta.className = "track-meta";
+    const masteredNote =
+      track.mastered_topics > 0 ? ` · ${track.mastered_topics} dikuasai` : "";
+    meta.textContent = `${track.chapters} bab · ${track.topics} topik${masteredNote}`;
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "progress-track";
+    const fill = document.createElement("div");
+    fill.className = "progress-fill";
+    const pct =
+      track.topics > 0 ? Math.round((track.mastered_topics / track.topics) * 100) : 0;
+    fill.style.width = `${pct}%`;
+    progressTrack.append(fill);
+
+    card.append(head, sub, meta, progressTrack);
     card.addEventListener("click", () => selectTrack(track.id));
     wrap.appendChild(card);
   });

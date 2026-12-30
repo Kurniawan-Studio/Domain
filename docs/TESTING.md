@@ -11,15 +11,17 @@ SQLX_OFFLINE=true DATABASE_URL=postgresql://u:p@localhost/db cargo clippy --all-
 ```
 
 ## Coverage
-- **Rust (14 unit tests)**: catalog integrity (82 topics, both tracks), grading
+- **Rust (18 unit tests)**: catalog integrity (82 topics, both tracks), grading
   determinism, mastery transitions, SM-2 progression/reset/priority, graph
   path ordering, security rate limiter and headers.
-- **TypeScript (9 tests)**: HS256 sign/verify, tamper/expiry/`alg:none` rejection,
+- **TypeScript (12 tests)**: HS256 sign/verify, tamper/expiry/`alg:none` rejection,
   scrypt hash/verify, response contract, admin email matching, request parsing,
-  all input validators.
-- **Python (19 tests)**: tokenisation/synonyms, semantic grade ordering and
+  all input validators, fixed-claim signing, missing-exp/foreign-issuer rejection,
+  refresh-token hashing, client identity extraction.
+- **Python (20 tests)**: tokenisation/synonyms, semantic grade ordering and
   keyword-stuffing penalty, JSON contract, insight risk/momentum/focus/plan,
-  malformed payload handling, HS256 bearer verification.
+  malformed payload handling, HS256 bearer verification (expiry and issuer
+  enforced).
 - **Frontend**: strict `tsc --noEmit`, Vite build, DOM ID consistency checked
   during development; no browser test runner yet.
 

@@ -28,10 +28,25 @@ export function getPool(): Pool {
   return pool;
 }
 
+export function isStrictRuntime(): boolean {
+  const vercelEnv = (process.env.VERCEL_ENV || '').trim().toLowerCase();
+  return (
+    process.env.NODE_ENV === 'production' ||
+    vercelEnv === 'production' ||
+    vercelEnv === 'preview'
+  );
+}
+
 export function jwtSecret(): string {
   const secret = (process.env.JWT_SECRET || '').trim();
-  if (secret) return secret;
-  if (process.env.NODE_ENV === 'production') {
+  const strict = isStrictRuntime();
+  if (secret) {
+    if (strict && secret.length < 32) {
+      throw new Error('JWT_SECRET must be at least 32 characters');
+    }
+    return secret;
+  }
+  if (strict) {
     throw new Error('JWT_SECRET is not configured');
   }
   // Local/test fallback only; production must set a shared secret.

@@ -21,7 +21,8 @@ Go, Koyeb/Render, Redis, and external AI keys are not part of the product.
 - TypeScript admin overview/users/detail gated by `ADMIN_EMAILS`.
 - Python deterministic semantic coach and 7-day planner (stdlib only).
 - Frontend repaired: missing dashboard map/lesson/concept/recall panels restored, review queue + AI coach rendered, token refresh fixed.
-- SM-2 column upgrade migration for existing Neon databases.
+- SM-2 column upgrade migration for existing Neon databases (`000001`) and durable auth rate-limit table (`000002`).
+- Security hardening: refresh tokens hashed in DB with reuse detection, DB-backed login/register/refresh/password throttle, JWT expiry/issuer/alg enforced in all three runtimes, raw database errors no longer returned to clients, admin/track rendering avoids HTML injection, CSP tightened.
 - CI for frontend/TS/Python/Rust.
 
 ## Free deployment constraints
@@ -31,5 +32,4 @@ Go, Koyeb/Render, Redis, and external AI keys are not part of the product.
 
 ## Open follow-ups
 - Run end-to-end smoke against a live Neon database before announcing production.
-- Optional: put a shared DB-backed login throttle in front of `/api/v1/auth/login`.
 - Optional: add admin UI page for platform analytics (API already available).

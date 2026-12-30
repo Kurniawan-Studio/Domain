@@ -48,6 +48,9 @@ JWT HS256 diterbitkan TypeScript, diverifikasi Rust + Python dengan JWT_SECRET y
 - JWT akses 15 menit, JWT diverifikasi Rust & Python
 - Admin platform (`ADMIN_EMAILS`): ringkasan pengguna/learning, distribusi state, top concepts, tren 14 hari, daftar & detail pengguna
 - Validasi input ketat, error generik di production, timing-safe password check, batasi 5 refresh token aktif per pengguna
+- Refresh token disimpan sebagai hash SHA-256; reuse token yang sudah dirotasi mencabut semua sesi pengguna (deteksi pencurian token)
+- Rate limit login per IP + per email, register, refresh, dan ganti password (tabel `auth_rate_limits`, gagal-aman bila belum dimigrasi)
+- JWT wajib `exp` + issuer `domain-api`, `alg` hanya HS256, `JWT_SECRET` minimal 32 karakter di production/preview
 
 ### Python AI Coach
 - `POST /ai/grade`: analisis semantik formatif — cakupan istilah kunci (dengan sinonim Indonesia/Inggris), panjang, struktur, contoh/kode, strategi perbaikan
@@ -118,8 +121,8 @@ Jika `JWT_SECRET` kosong di production, auth TypeScript menolak menerbitkan toke
 
 ## Deploy (100% Gratis, Tanpa Kartu)
 
-1. **Neon** — buka SQL Editor, jalankan `migrations/000000_all_tables.sql` (atau biarkan Rust menjalankan migrasi otomatis saat request pertama). Jika database lama sudah pernah dibuat, jalankan juga `migrations/000001_sm2_columns.sql` untuk menambah kolom SM-2.
-2. **Vercel** — import repo GitHub ini. Framework: Vite. Tambahkan env `DATABASE_URL`, `JWT_SECRET`, opsional `ADMIN_EMAILS`.
+1. **Neon** — buka SQL Editor, jalankan `migrations/000000_all_tables.sql` (atau biarkan Rust menjalankan migrasi otomatis saat request pertama). Jika database lama sudah ada, jalankan juga `migrations/000001_sm2_columns.sql` (kolom SM-2) dan `migrations/000002_auth_rate_limits.sql` (throttle login). Keduanya idempoten.
+2. **Vercel** — import repo GitHub ini. Framework: Vite. Tambahkan env `DATABASE_URL`, `JWT_SECRET` (wajib ≥ 32 karakter di production/preview), opsional `ADMIN_EMAILS`.
 3. **Deploy** — Vercel otomatis mendeteksi frontend Vite, fungsi Rust (`api/*.rs`), TypeScript (`api/*.ts`), dan Python (`api/*.py` + `backend_py/`).
 4. Buka domain Vercel, daftar akun, selesai.
 

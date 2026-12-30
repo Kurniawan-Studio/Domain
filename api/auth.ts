@@ -9,6 +9,7 @@ import {
   bearerToken,
   currentUserId,
   hashPassword,
+  hashRefreshToken,
   issueRefreshToken,
   json,
   newRefreshToken,
@@ -19,6 +20,7 @@ import {
   verifyJwt,
   verifyPassword,
 } from '../backend-ts/security';
+import { enforceRateLimit } from '../backend-ts/rate-limit';
 import {
   isUuid,
   validateEmail,
@@ -72,6 +74,9 @@ function methodNotAllowed(res: ResponseLike): void {
 async function handleRegister(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
   if (method !== 'POST') return methodNotAllowed(res);
   const body = parseBody(req);
+  if (!(await enforceRateLimit(req, res, { bucket: 'register', limit: 20, windowSeconds: 3600 }))) {
+    return;
+  }
   const name = validateName(body.name);
   if (!name.ok) return json(res, 422, { error: name.error });
   const email = validateEmail(body.email);
@@ -106,6 +111,21 @@ async function handleRegister(req: RequestLike, res: ResponseLike, method: strin
 async function handleLogin(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
   if (method !== 'POST') return methodNotAllowed(res);
   const body = parseBody(req);
+  if (!(await enforceRateLimit(req, res, { bucket: 'login-ip', limit: 60, windowSeconds: 300 }))) {
+    return;
+  }
+  const throttleEmail = String(body.email ?? '').trim().toLowerCase().slice(0, 255);
+  if (
+    throttleEmail &&
+    !(await enforceRateLimit(req, res, {
+      bucket: 'login-email',
+      limit: 20,
+      windowSeconds: 900,
+      subject: throttleEmail,
+    }))
+  ) {
+    return;
+  }
   const email = validateEmail(body.email);
   const password = String(body.password ?? '');
   if (!email.ok || !password) {
@@ -132,7 +152,11 @@ async function handleRefresh(req: RequestLike, res: ResponseLike, method: string
   const body = parseBody(req);
   const token = String(body.refresh_token ?? '').trim();
   if (!token) return json(res, 401, { error: 'Refresh token tidak valid' });
+  if (!(await enforceRateLimit(req, res, { bucket: 'refresh', limit: 300, windowSeconds: 900 }))) {
+    return;
+  }
 
+  const tokenHash = hashRefreshToken(token);
   const pool = getPool();
   const client = await pool.connect();
   try {
@@ -142,25 +166,44 @@ async function handleRefresh(req: RequestLike, res: ResponseLike, method: string
          FROM refresh_tokens
         WHERE token = $1
         FOR UPDATE`,
-      [token],
+      [tokenHash],
     );
     const stored = found.rows[0];
-    if (!stored || stored.revoked_at || new Date(stored.expires_at).getTime() <= Date.now()) {
+
+    if (stored && stored.revoked_at) {
+      // Reuse of an already-rotated/revoked token means it was copied. Ignore
+      // the first minute so two tabs refreshing at once do not log the user
+      // out, then revoke every active session for this user. Either way the
+      // replayed token itself never yields a new session.
+      const revokedAgoMs = Date.now() - new Date(stored.revoked_at).getTime();
+      if (revokedAgoMs > 60_000) {
+        await client.query(
+          `UPDATE refresh_tokens
+              SET revoked_at = NOW()
+            WHERE user_id = $1 AND revoked_at IS NULL`,
+          [stored.user_id],
+        );
+      }
+      await client.query('COMMIT');
+      return json(res, 401, { error: 'Sesi tidak valid, silakan login lagi' });
+    }
+    if (!stored || new Date(stored.expires_at).getTime() <= Date.now()) {
       await client.query('ROLLBACK');
       return json(res, 401, { error: 'Refresh token tidak valid atau kedaluwarsa' });
     }
 
     const nextToken = newRefreshToken();
+    const nextHash = hashRefreshToken(nextToken);
     await client.query(
       `UPDATE refresh_tokens
           SET revoked_at = NOW(), replaced_by_token = $2
         WHERE id = $1`,
-      [stored.id, nextToken],
+      [stored.id, nextHash],
     );
     await client.query(
       `INSERT INTO refresh_tokens (id, user_id, token, expires_at)
        VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')`,
-      [randomUUID(), stored.user_id, nextToken],
+      [randomUUID(), stored.user_id, nextHash],
     );
     const userResult = await client.query(
       `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
@@ -192,7 +235,7 @@ async function handleLogout(req: RequestLike, res: ResponseLike, method: string)
     await getPool().query(
       `UPDATE refresh_tokens SET revoked_at = NOW()
         WHERE token = $1 AND revoked_at IS NULL`,
-      [refreshToken],
+      [hashRefreshToken(refreshToken)],
     );
   }
   res.statusCode = 204;
@@ -255,6 +298,16 @@ async function handleChangePassword(
   if (method !== 'POST') return methodNotAllowed(res);
   const userId = requireUser(req, res);
   if (!userId) return;
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'change-password',
+      limit: 10,
+      windowSeconds: 900,
+      subject: userId,
+    }))
+  ) {
+    return;
+  }
   const body = parseBody(req);
   const currentPassword = String(body.current_password ?? '');
   const nextPassword = validatePassword(body.new_password, 'Kata sandi baru');

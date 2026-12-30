@@ -4,7 +4,9 @@ import { createHmac } from 'node:crypto';
 import {
   DUMMY_PASSWORD_HASH,
   authResponse,
+  clientKey,
   hashPassword,
+  hashRefreshToken,
   isAdminEmail,
   parseBody,
   signJwt,
@@ -66,6 +68,60 @@ test('JWT rejects expired and alg=none tokens', () => {
     JSON.stringify({ sub: '11111111-1111-4111-8111-111111111111', exp: 9_999_999_999 }),
   ).toString('base64url');
   assert.equal(verifyJwt(`${noneHeader}.${future}.`), null);
+});
+
+test('JWT signer cannot be tricked into overriding fixed claims', () => {
+  const token = signJwt('11111111-1111-4111-8111-111111111111', {
+    sub: '22222222-2222-4222-8222-222222222222',
+    exp: 1,
+    iss: 'evil',
+    role: 'admin',
+  });
+  const payload = verifyJwt(token);
+  assert.ok(payload);
+  assert.equal(payload.sub, '11111111-1111-4111-8111-111111111111');
+  assert.equal(payload.iss, 'domain-api');
+  assert.equal(payload.role, 'admin');
+  assert.ok((payload.exp as number) > Math.floor(Date.now() / 1000));
+});
+
+test('JWT rejects tokens without expiry, missing issuer, or foreign issuer', () => {
+  const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const header = b64({ alg: 'HS256', typ: 'JWT' });
+  const sign = (payload: unknown) => {
+    const body = b64(payload);
+    const sig = createHmac('sha256', SECRET).update(`${header}.${body}`).digest('base64url');
+    return `${header}.${body}.${sig}`;
+  };
+  const future = Math.floor(Date.now() / 1000) + 300;
+  assert.equal(verifyJwt(sign({ sub: 'u', iss: 'domain-api' })), null);
+  assert.equal(verifyJwt(sign({ sub: 'u', exp: future })), null);
+  assert.equal(verifyJwt(sign({ sub: 'u', iss: 'evil', exp: future })), null);
+  const futureNbf = sign({ sub: 'u', iss: 'domain-api', exp: future, nbf: future + 600 });
+  assert.equal(verifyJwt(futureNbf), null);
+  assert.ok(verifyJwt(sign({ sub: 'u', iss: 'domain-api', exp: future })));
+});
+
+test('refresh tokens are stored hashed and client identity prefers proxy headers', () => {
+  const token = 'refresh-token-example';
+  const hashed = hashRefreshToken(token);
+  assert.match(hashed, /^[0-9a-f]{64}$/);
+  assert.equal(hashRefreshToken(token), hashed);
+  assert.notEqual(hashRefreshToken(`${token}x`), hashed);
+
+  const base = { headers: {}, query: {} };
+  assert.equal(
+    clientKey({
+      ...base,
+      headers: { 'x-real-ip': '203.0.113.9', 'x-forwarded-for': '10.0.0.1, 10.0.0.2' },
+    }),
+    '203.0.113.9',
+  );
+  assert.equal(
+    clientKey({ ...base, headers: { 'x-forwarded-for': '10.0.0.1, 10.0.0.2' } }),
+    '10.0.0.2',
+  );
+  assert.equal(clientKey(base), 'local');
 });
 
 test('password hashing uses scrypt and rejects wrong passwords', () => {

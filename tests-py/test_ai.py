@@ -218,7 +218,14 @@ class AuthTests(unittest.TestCase):
         from backend_py.auth import verify_bearer
 
         now = 1_800_000_000
-        token = self._token({"sub": "11111111-1111-4111-8111-111111111111", "exp": now + 60, "nbf": now})
+        token = self._token(
+            {
+                "sub": "11111111-1111-4111-8111-111111111111",
+                "iss": "domain-api",
+                "exp": now + 60,
+                "nbf": now,
+            }
+        )
         payload = verify_bearer(f"Bearer {token}", self.SECRET, now=now)
         self.assertIsNotNone(payload)
         self.assertEqual(payload["sub"], "11111111-1111-4111-8111-111111111111")
@@ -227,9 +234,11 @@ class AuthTests(unittest.TestCase):
         from backend_py.auth import verify_bearer
 
         now = 1_800_000_000
-        good = self._token({"sub": "u", "exp": now + 60}, self.SECRET)
-        expired = self._token({"sub": "u", "exp": now - 1}, self.SECRET)
-        wrong_secret = self._token({"sub": "u", "exp": now + 60}, "another-secret")
+        good = self._token({"sub": "u", "iss": "domain-api", "exp": now + 60}, self.SECRET)
+        expired = self._token({"sub": "u", "iss": "domain-api", "exp": now - 1}, self.SECRET)
+        wrong_secret = self._token(
+            {"sub": "u", "iss": "domain-api", "exp": now + 60}, "another-secret"
+        )
         self.assertIsNone(verify_bearer(f"Bearer {expired}", self.SECRET, now=now))
         self.assertIsNone(verify_bearer(f"Bearer {good}", "different", now=now))
         self.assertIsNone(verify_bearer(f"Bearer {wrong_secret}", self.SECRET, now=now))
@@ -237,3 +246,18 @@ class AuthTests(unittest.TestCase):
         self.assertIsNone(verify_bearer("Basic abc", self.SECRET, now=now))
         self.assertIsNone(verify_bearer(None, self.SECRET, now=now))
         self.assertIsNone(verify_bearer(f"Bearer {good}", "", now=now))
+
+    def test_tokens_without_expiry_or_wrong_issuer_are_rejected(self):
+        from backend_py.auth import verify_bearer
+
+        now = 1_800_000_000
+        no_exp = self._token({"sub": "u", "iss": "domain-api"}, self.SECRET)
+        wrong_iss = self._token({"sub": "u", "iss": "evil", "exp": now + 60}, self.SECRET)
+        no_iss = self._token({"sub": "u", "exp": now + 60}, self.SECRET)
+        future_nbf = self._token(
+            {"sub": "u", "iss": "domain-api", "exp": now + 3600, "nbf": now + 600}, self.SECRET
+        )
+        self.assertIsNone(verify_bearer(f"Bearer {no_exp}", self.SECRET, now=now))
+        self.assertIsNone(verify_bearer(f"Bearer {wrong_iss}", self.SECRET, now=now))
+        self.assertIsNone(verify_bearer(f"Bearer {no_iss}", self.SECRET, now=now))
+        self.assertIsNone(verify_bearer(f"Bearer {future_nbf}", self.SECRET, now=now))
