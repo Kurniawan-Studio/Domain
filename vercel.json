@@ -15,7 +15,8 @@
     "api/*.py": {
       "memory": 512,
       "maxDuration": 15,
-      "includeFiles": "backend_py/**"
+      "includeFiles": "backend_py/**",
+      "excludeFiles": "{node_modules,target,.git,dist,.vercel,coverage,docs,tests-ts,tests-py,src,public,backend,backend-ts,migrations,.github}/**"
     }
   },
   "rewrites": [
