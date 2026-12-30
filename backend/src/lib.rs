@@ -16,8 +16,9 @@ pub struct AppState {
 
 impl AppState {
     pub async fn from_env() -> Result<Self, sqlx::Error> {
-        let database_url = std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgresql://domain:domain@localhost:5432/domain?sslmode=disable".to_string());
+        let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+            "postgresql://domain:domain@localhost:5432/domain?sslmode=disable".to_string()
+        });
 
         let pool = PgPool::connect(&database_url).await?;
         let repo = persistence::PostgresRepo::new(pool.clone());

@@ -2,43 +2,63 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Support\Str;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 
 class User extends Authenticatable implements JWTSubject
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use Notifiable;
 
     protected $table = 'users';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
 
     protected $fillable = [
         'name',
         'email',
-        'password',
+        'password_hash',
         'level',
         'topics',
     ];
 
     protected $hidden = [
-        'password',
-        'remember_token',
+        'password_hash',
     ];
 
     protected $casts = [
-        'email_verified_at' => 'datetime',
-        'password' => 'hashed',
         'topics' => 'array',
         'last_login_at' => 'datetime',
     ];
 
     protected $attributes = [
         'level' => 'beginner',
-        'topics' => '[]',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user) {
+            if (empty($user->id)) {
+                $user->id = (string) Str::uuid();
+            }
+        });
+    }
+
+    /**
+     * The shared PostgreSQL schema stores the hash in `password_hash`.
+     */
+    public function getAuthPassword(): string
+    {
+        return $this->password_hash ?? '';
+    }
+
+    public function getAuthPasswordName(): string
+    {
+        return 'password_hash';
+    }
 
     public function conceptProgress()
     {
@@ -65,18 +85,17 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(RefreshToken::class);
     }
 
-    // JWTSubject implementation
     public function getJWTIdentifier()
     {
-        return $this->getKey();
+        return (string) $this->getKey();
     }
 
-    public function getJWTCustomClaims()
+    public function getJWTCustomClaims(): array
     {
         return [
             'name' => $this->name,
             'level' => $this->level,
-            'topics' => $this->topics,
+            'topics' => $this->topics ?? [],
         ];
     }
 }

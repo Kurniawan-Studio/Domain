@@ -2,23 +2,30 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class UserGoal extends Model
 {
-    use HasFactory;
-
     protected $table = 'user_goals';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
 
     protected $fillable = [
         'user_id',
         'objective',
     ];
 
-    protected $casts = [
-        'objective' => 'string',
-    ];
+    protected static function booted(): void
+    {
+        static::creating(function (UserGoal $model) {
+            if (empty($model->id)) {
+                $model->id = (string) Str::uuid();
+            }
+        });
+    }
 
     public function user()
     {

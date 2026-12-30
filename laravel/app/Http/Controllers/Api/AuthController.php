@@ -4,91 +4,74 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\RefreshRequest;
+use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\RefreshToken;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class AuthController extends Controller
 {
     public function login(LoginRequest $request): JsonResponse
     {
-        $credentials = $request->only('email', 'password');
+        $user = User::where('email', strtolower($request->email))->first();
 
-        if (!$token = Auth::guard('api')->attempt($credentials)) {
+        if (!$user || !Hash::check($request->password, $user->password_hash)) {
             return response()->json(['error' => 'Email atau kata sandi salah'], 401);
         }
 
-        $user = Auth::guard('api')->user();
+        $user->forceFill(['last_login_at' => now()])->save();
 
-        // Update last login
-        $user->update(['last_login_at' => now()]);
-
-        // Clean up old refresh tokens (keep last 5)
-        $oldTokens = RefreshToken::where('user_id', $user->id)
-            ->where('revoked_at', null)
+        // Keep at most 5 active refresh tokens per user.
+        RefreshToken::where('user_id', $user->id)
+            ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
-            ->latest('created_at')
-            ->skip(5)
-            ->get();
-        foreach ($oldTokens as $t) {
-            $t->update(['revoked_at' => now()]);
-        }
+            ->orderByDesc('created_at')
+            ->get()
+            ->slice(5)
+            ->each(fn (RefreshToken $token) => $token->forceFill(['revoked_at' => now()])->save());
 
-        // Generate new refresh token
-        $refreshToken = $this->generateRefreshToken();
-        RefreshToken::create([
-            'user_id' => $user->id,
-            'token' => $refreshToken,
-            'expires_at' => now()->addDays(30),
-        ]);
+        $refreshToken = $this->issueRefreshToken($user);
+        $accessToken = JWTAuth::fromUser($user);
 
-        return $this->respondWithToken($token, $refreshToken, $user);
+        return $this->respondWithToken($accessToken, $refreshToken, $user);
     }
 
     public function register(RegisterRequest $request): JsonResponse
     {
         $user = User::create([
-            'name' => $request->name,
+            'name' => trim($request->name),
             'email' => strtolower($request->email),
-            'password' => Hash::make($request->password),
+            'password_hash' => Hash::make($request->password),
             'level' => 'beginner',
+            'topics' => [],
         ]);
 
-        $token = Auth::guard('api')->login($user);
-        $refreshToken = $this->generateRefreshToken();
+        $refreshToken = $this->issueRefreshToken($user);
+        $accessToken = JWTAuth::fromUser($user);
 
-        RefreshToken::create([
-            'user_id' => $user->id,
-            'token' => $refreshToken,
-            'expires_at' => now()->addDays(30),
-        ]);
-
-        return $this->respondWithToken($token, $refreshToken, $user, 201);
+        return $this->respondWithToken($accessToken, $refreshToken, $user, 201);
     }
 
     public function refresh(RefreshRequest $request): JsonResponse
     {
         $stored = RefreshToken::where('token', $request->refresh_token)
-            ->where('revoked_at', null)
+            ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
             ->first();
 
-        if (!$stored) {
+        if (!$stored || !$stored->user) {
             return response()->json(['error' => 'Refresh token tidak valid atau kedaluwarsa'], 401);
         }
 
-        // Rotate refresh token
-        $stored->update([
+        $newRefreshToken = $this->generateRefreshToken();
+        $stored->forceFill([
             'revoked_at' => now(),
-            'replaced_by_token' => $newRefreshToken = $this->generateRefreshToken(),
-        ]);
+            'replaced_by_token' => $newRefreshToken,
+        ])->save();
 
         RefreshToken::create([
             'user_id' => $stored->user_id,
@@ -97,9 +80,9 @@ class AuthController extends Controller
         ]);
 
         $user = $stored->user;
-        $token = Auth::guard('api')->login($user);
+        $accessToken = JWTAuth::fromUser($user);
 
-        return $this->respondWithToken($token, $newRefreshToken, $user);
+        return $this->respondWithToken($accessToken, $newRefreshToken, $user);
     }
 
     public function logout(Request $request): JsonResponse
@@ -107,19 +90,25 @@ class AuthController extends Controller
         $refreshToken = $request->input('refresh_token');
         if ($refreshToken) {
             RefreshToken::where('token', $refreshToken)
-                ->where('revoked_at', null)
+                ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
         }
 
-        Auth::guard('api')->logout();
+        try {
+            JWTAuth::parseToken()->invalidate();
+        } catch (\Throwable) {
+            // Stateless clients may have an already-expired token; logout is still a success.
+        }
+
         return response()->json(null, 204);
     }
 
     public function me(): JsonResponse
     {
-        $user = Auth::guard('api')->user();
+        $user = auth('api')->user();
+
         return response()->json([
-            'id' => $user->id,
+            'id' => (string) $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'level' => $user->level,
@@ -127,11 +116,22 @@ class AuthController extends Controller
         ]);
     }
 
+    protected function issueRefreshToken(User $user): string
+    {
+        $token = $this->generateRefreshToken();
+        RefreshToken::create([
+            'user_id' => $user->id,
+            'token' => $token,
+            'expires_at' => now()->addDays(30),
+        ]);
+        return $token;
+    }
+
     protected function respondWithToken(string $token, string $refreshToken, User $user, int $status = 200): JsonResponse
     {
         return response()->json([
             'user' => [
-                'id' => $user->id,
+                'id' => (string) $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
                 'level' => $user->level,
@@ -140,12 +140,12 @@ class AuthController extends Controller
             'access_token' => $token,
             'refresh_token' => $refreshToken,
             'token_type' => 'bearer',
-            'expires_in' => config('jwt.ttl') * 60,
+            'expires_in' => ((int) config('jwt.ttl', 15)) * 60,
         ], $status);
     }
 
     protected function generateRefreshToken(): string
     {
-        return base64_encode(random_bytes(32)) . base64_encode(random_bytes(32));
+        return bin2hex(random_bytes(48));
     }
 }

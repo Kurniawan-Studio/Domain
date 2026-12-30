@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -39,6 +40,28 @@ impl KnowledgeState {
     }
 }
 
+/// Quality ratings for SM-2 algorithm
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Quality {
+    Again = 0, // Complete blackout
+    Hard = 1,  // Incorrect but recognized
+    Good = 2,  // Correct with difficulty
+    Easy = 3,  // Perfect recall
+}
+
+impl Quality {
+    pub fn from_score(score: u8, passed: bool) -> Self {
+        match (passed, score) {
+            (false, _) => Quality::Again,
+            (true, 60..=69) => Quality::Hard,
+            (true, 70..=84) => Quality::Good,
+            (true, 85..=100) => Quality::Easy,
+            _ => Quality::Hard,
+        }
+    }
+}
+
 /// One graded Active Recall attempt. Scoring is deterministic (keyword
 /// rubric in `learning`); AI grading is not used as mastery evidence.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,7 +76,7 @@ pub struct AttemptRecord {
 }
 
 /// Per-user, per-concept progress derived from attempts.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConceptProgress {
     pub concept_id: String,
     pub state: KnowledgeState,
@@ -61,6 +84,11 @@ pub struct ConceptProgress {
     pub passes: u32,
     pub best_score: u32,
     pub last_evaluated_at: i64,
+    /// SM-2 Spaced Repetition fields
+    pub interval_minutes: i64,
+    pub ease_factor: f32,
+    pub repetitions: u32,
+    pub last_reviewed: Option<DateTime<Utc>>,
 }
 
 impl Default for ConceptProgress {
@@ -72,6 +100,10 @@ impl Default for ConceptProgress {
             passes: 0,
             best_score: 0,
             last_evaluated_at: 0,
+            interval_minutes: 0,
+            ease_factor: 2.5,
+            repetitions: 0,
+            last_reviewed: None,
         }
     }
 }

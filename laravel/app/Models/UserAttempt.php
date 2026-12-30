@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class UserAttempt extends Model
 {
-    use HasFactory;
-
     protected $table = 'user_attempts';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    public const UPDATED_AT = null;
 
     protected $fillable = [
         'user_id',
@@ -26,6 +30,15 @@ class UserAttempt extends Model
         'passed' => 'boolean',
         'evaluated_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (UserAttempt $model) {
+            if (empty($model->id)) {
+                $model->id = (string) Str::uuid();
+            }
+        });
+    }
 
     public function user()
     {

@@ -1,4 +1,6 @@
-const API = "/api/v1";
+const API = ((import.meta as any).env?.VITE_API_URL ?? "").replace(/\/+$/, "") + "/api/v1";
+// Auth is owned by Laravel. When deployed separately (e.g. Koyeb), point this at it.
+const AUTH_API = ((import.meta as any).env?.VITE_AUTH_URL ?? "").replace(/\/+$/, "") + "/api/v1";
 
 // ===== Types =====
 interface Concept {
@@ -174,7 +176,14 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers["Authorization"] = `Bearer ${accessToken}`;
   }
 
-  const res = await fetch(`${API}${path}`, {
+  const isAuth = path.startsWith("/auth/");
+  let url = `${isAuth ? AUTH_API : API}${path}`;
+  // Fallback identity when the server runs without JWT_SECRET configured.
+  if (!isAuth && currentUser?.id) {
+    url += (url.includes("?") ? "&" : "?") + `user=${encodeURIComponent(currentUser.id)}`;
+  }
+
+  const res = await fetch(url, {
     headers,
     ...init,
   });
@@ -222,12 +231,16 @@ async function register(name: string, email: string, password: string): Promise<
 
 async function refreshAccessToken(): Promise<boolean> {
   try {
-    const data = await api<{ access_token: string }>("/auth/refresh", {
+    const data = await api<{ access_token: string; refresh_token?: string }>("/auth/refresh", {
       method: "POST",
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
     accessToken = data.access_token;
     localStorage.setItem("domain_access_token", accessToken);
+    if (data.refresh_token) {
+      refreshToken = data.refresh_token;
+      localStorage.setItem("domain_refresh_token", refreshToken);
+    }
     return true;
   } catch {
     return false;

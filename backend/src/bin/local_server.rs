@@ -8,9 +8,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
-    let addr = format!("127.0.0.1:{port}");
+    let host = std::env::var("BIND_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+    let addr = format!("{host}:{port}");
     let listener = TcpListener::bind(&addr).await?;
-    println!("Domain backend listening on http://{addr}/api/v1/health");
+    println!("Domain core API listening on http://{addr}/api/v1/health");
 
     let state = AppState::from_env().await?;
     axum::serve(listener, app::router(state)).await?;

@@ -1,25 +1,30 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('users', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('name', 100);
-            $table->string('email', 255)->unique();
-            $table->string('password');
-            $table->string('level', 50)->default('beginner');
-            $table->json('topics')->default('[]');
-            $table->timestamp('email_verified_at')->nullable();
-            $table->timestamp('last_login_at')->nullable();
-            $table->rememberToken();
-            $table->timestamps();
-        });
+        if (Schema::hasTable('users')) {
+            return;
+        }
+        DB::statement(<<<'SQL'
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    level VARCHAR(50) NOT NULL DEFAULT 'beginner',
+    topics JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_login_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
+SQL);
+        DB::statement('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)');
     }
 
     public function down(): void

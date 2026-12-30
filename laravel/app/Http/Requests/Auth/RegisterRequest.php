@@ -16,7 +16,7 @@ class RegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100', 'min:2'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:8', 'max:200'],
         ];
     }
 
@@ -31,7 +31,6 @@ class RegisterRequest extends FormRequest
             'email.unique' => 'Email sudah terdaftar',
             'password.required' => 'Kata sandi wajib diisi',
             'password.min' => 'Kata sandi minimal 8 karakter',
-            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok',
         ];
     }
 }

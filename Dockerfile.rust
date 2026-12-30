@@ -1,43 +1,32 @@
 # Build stage
-FROM rust:1.78-alpine AS builder
+FROM rust:1.90-alpine AS builder
 WORKDIR /app
 
-# Install build dependencies
-RUN apk add --no-cache musl-dev pkgconfig openssl-dev postgresql-dev
+RUN apk add --no-cache musl-dev gcc
 
-# Copy Cargo files
 COPY Cargo.toml Cargo.lock ./
 COPY backend/src ./backend/src
 COPY api ./api
+COPY migrations ./migrations
 
-# Build release
-RUN cargo build --release --bin learning --bin health
+RUN cargo build --release --bin local-server
 
 # Runtime stage
-FROM alpine:3.19 AS final
+FROM alpine:3.20 AS final
 WORKDIR /app
 
-# Install runtime dependencies
-RUN apk add --no-cache libpq openssl ca-certificates
+RUN apk add --no-cache ca-certificates wget \
+    && addgroup -g 1000 -S appgroup \
+    && adduser -u 1000 -S appuser -G appgroup
 
-# Create non-root user
-RUN addgroup -g 1000 -S appgroup && \
-    adduser -u 1000 -S appuser -G appgroup
-
-# Copy binaries
-COPY --from=builder /app/target/release/learning /usr/local/bin/learning
-COPY --from=builder /app/target/release/health /usr/local/bin/health
-
-# Set ownership
+COPY --from=builder /app/target/release/local-server /usr/local/bin/domain-server
 RUN chown -R appuser:appgroup /app
 USER appuser
 
-# Expose port
+ENV PORT=8080 BIND_HOST=0.0.0.0
 EXPOSE 8080
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget -q --spider http://localhost:8080/api/v1/health || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget -q --spider "http://127.0.0.1:${PORT}/api/v1/health" || exit 1
 
-# Run (using vercel_runtime compatible entrypoint)
-ENTRYPOINT ["learning"]
+ENTRYPOINT ["/usr/local/bin/domain-server"]

@@ -1,13 +1,20 @@
-use crate::catalog::{ChapterDef, TrackDef, TRACKS};
-use crate::domain::{AttemptRecord, Concept, ConceptProgress, KnowledgeState};
+use crate::catalog::{ChapterDef, TRACKS, TrackDef};
+use crate::domain::{AttemptRecord, Concept, ConceptProgress, KnowledgeState, Quality};
+use crate::learning::spaced_repetition::Sm2Scheduler;
 use crate::persistence::PostgresRepo;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
 
+pub mod analytics;
+pub mod grading;
+pub mod graph;
+pub mod spaced_repetition;
+
 /// A concept plus everything needed to grade an Active Recall attempt.
 /// Keywords stay server-side: they are the rubric, not shown to the learner.
+#[derive(Clone)]
 struct ConceptDef {
     concept: Concept,
     question: &'static str,
@@ -25,7 +32,9 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("web-fund-browser"),
         },
         question: "Jelaskan dengan kata-katamu sendiri bagaimana browser meminta halaman web ke server: apa peran DNS, apa itu request/response HTTP, dan mengapa HTTPS lebih aman?",
-        keywords: &["dns", "request", "response", "http", "https", "server", "browser"],
+        keywords: &[
+            "dns", "request", "response", "http", "https", "server", "browser",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -37,7 +46,15 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("web-fund-html"),
         },
         question: "Mengapa memakai tag semantik seperti <main> dan <nav> lebih baik daripada hanya <div>? Sebutkan juga peran atribut alt dan label pada form.",
-        keywords: &["semantik", "main", "nav", "div", "alt", "label", "aksesibel"],
+        keywords: &[
+            "semantik",
+            "main",
+            "nav",
+            "div",
+            "alt",
+            "label",
+            "aksesibel",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -49,7 +66,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("web-fund-css"),
         },
         question: "Apa perbedaan flexbox dan grid? Bagaimana media query membuat layout menyesuaikan ukuran layar?",
-        keywords: &["flexbox", "grid", "media query", "responsif", "layout", "layar"],
+        keywords: &[
+            "flexbox",
+            "grid",
+            "media query",
+            "responsif",
+            "layout",
+            "layar",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -61,7 +85,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("web-fund-js"),
         },
         question: "Bagaimana cara JavaScript menanggapi klik pengguna? Jelaskan peran addEventListener dan mengapa textContent lebih aman daripada innerHTML untuk teks pengguna.",
-        keywords: &["dom", "event", "addeventlistener", "klik", "textcontent", "innerhtml"],
+        keywords: &[
+            "dom",
+            "event",
+            "addeventlistener",
+            "klik",
+            "textcontent",
+            "innerhtml",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -97,7 +128,15 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("web-db-sql"),
         },
         question: "Apa itu tabel dan primary key dalam database relasional? Tuliskan contoh query SELECT dengan WHERE dan jelaskan mengapa parameterized query mencegah SQL injection.",
-        keywords: &["tabel", "primary key", "select", "where", "relasi", "parameterized", "injection"],
+        keywords: &[
+            "tabel",
+            "primary key",
+            "select",
+            "where",
+            "relasi",
+            "parameterized",
+            "injection",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -145,7 +184,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("fe-core-css"),
         },
         question: "Apa perbedaan animasi keyframes dan transitions di CSS? Kapan memakai masing-masing dan bagaimana menjaga performa animasi?",
-        keywords: &["grid", "flexbox", "transisi", "keyframes", "animasi", "responsif"],
+        keywords: &[
+            "grid",
+            "flexbox",
+            "transisi",
+            "keyframes",
+            "animasi",
+            "responsif",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -157,7 +203,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("fe-core-js"),
         },
         question: "Jelaskan cara kerja event loop: mengapa callback dan Promise asynchronous tidak memblokir halaman? Apa peran closure di dalamnya?",
-        keywords: &["event loop", "promise", "async", "callback", "closure", "dom"],
+        keywords: &[
+            "event loop",
+            "promise",
+            "async",
+            "callback",
+            "closure",
+            "dom",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -169,7 +222,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("fe-core-ts"),
         },
         question: "Apa itu generics di TypeScript dan mengapa penting? Beri contoh kapan utility types seperti Partial atau Record membuat kode lebih aman.",
-        keywords: &["generics", "interface", "type", "utility", "partial", "aman"],
+        keywords: &[
+            "generics",
+            "interface",
+            "type",
+            "utility",
+            "partial",
+            "aman",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -181,7 +241,14 @@ const CATALOG: &[ConceptDef] = &[
             topic: Some("fe-a11y-wcag"),
         },
         question: "Mengapa aksesibilitas penting di frontend? Jelaskan peran ARIA, fokus keyboard, dan standar WCAG dengan contoh nyata.",
-        keywords: &["wcag", "aria", "keyboard", "fokus", "screen reader", "kontras"],
+        keywords: &[
+            "wcag",
+            "aria",
+            "keyboard",
+            "fokus",
+            "screen reader",
+            "kontras",
+        ],
     },
     ConceptDef {
         concept: Concept {
@@ -202,7 +269,6 @@ const MASTERY_PASSES: u32 = 2;
 const MASTERY_MIN_BEST: u32 = 70;
 const MAX_ANSWER_CHARS: usize = 4000;
 const MAX_GOAL_CHARS: usize = 500;
-const MAX_USER_ID_CHARS: usize = 64;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -297,7 +363,6 @@ struct UserProgress {
     goal: Option<String>,
     track: Option<String>,
     concepts: std::collections::HashMap<String, ConceptProgress>,
-    attempts: Vec<AttemptRecord>,
 }
 
 #[derive(Clone)]
@@ -307,7 +372,14 @@ pub struct LearningEngine {
 
 impl LearningEngine {
     pub fn new(repo: PostgresRepo) -> Self {
-        Self { repo: Arc::new(repo) }
+        Self {
+            repo: Arc::new(repo),
+        }
+    }
+
+    /// Full catalog as plain concepts, used by the knowledge graph and analytics.
+    pub fn all_concepts() -> Vec<Concept> {
+        CATALOG.iter().map(|d| d.concept.clone()).collect()
     }
 
     pub fn catalog_ids() -> Vec<&'static str> {
@@ -319,15 +391,6 @@ impl LearningEngine {
             .iter()
             .find(|d| d.concept.id == id)
             .ok_or_else(|| EngineError::NotFound(format!("concept '{id}' not found")))
-    }
-
-    fn find_in_track(track_id: &str, id: &str) -> Result<&'static ConceptDef, EngineError> {
-        match Self::find(id) {
-            Ok(def) if def.concept.track == track_id => Ok(def),
-            _ => Err(EngineError::NotFound(format!(
-                "concept '{id}' not found in track '{track_id}'"
-            ))),
-        }
     }
 
     async fn load_user_progress(&self, user_id: uuid::Uuid) -> Result<UserProgress, EngineError> {
@@ -346,26 +409,38 @@ impl LearningEngine {
                 "needs_review" => KnowledgeState::NeedsReview,
                 _ => KnowledgeState::NotStarted,
             };
-            concepts.insert(row.concept_id.clone(), ConceptProgress {
-                concept_id: row.concept_id,
-                state,
-                attempts: row.attempts as u32,
-                passes: row.passes as u32,
-                best_score: row.best_score as u32,
-                last_evaluated_at: row.last_evaluated_at.map(|dt| dt.timestamp()).unwrap_or(0),
-            });
+            concepts.insert(
+                row.concept_id.clone(),
+                ConceptProgress {
+                    concept_id: row.concept_id,
+                    state,
+                    attempts: row.attempts as u32,
+                    passes: row.passes as u32,
+                    best_score: row.best_score as u32,
+                    last_evaluated_at: row.last_evaluated_at.map(|dt| dt.timestamp()).unwrap_or(0),
+                    interval_minutes: row.interval_minutes,
+                    ease_factor: row.ease_factor,
+                    repetitions: row.repetitions.max(0) as u32,
+                    last_reviewed: row.last_reviewed,
+                },
+            );
         }
 
         Ok(UserProgress {
             goal,
             track,
             concepts,
-            attempts: vec![],
         })
     }
 
     fn progress_of(user: &UserProgress, id: &str) -> ConceptProgress {
-        user.concepts.get(id).cloned().unwrap_or_default()
+        user.concepts
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| ConceptProgress {
+                concept_id: id.to_string(),
+                ..Default::default()
+            })
     }
 
     fn is_ready(user: &UserProgress, def: &ConceptDef) -> bool {
@@ -465,7 +540,11 @@ impl LearningEngine {
         let track = Self::active_track(user);
         CATALOG
             .iter()
-            .filter(|def| track.as_ref().is_none_or(|t| def.concept.track == t.as_str()))
+            .filter(|def| {
+                track
+                    .as_ref()
+                    .is_none_or(|t| def.concept.track == t.as_str())
+            })
             .find(|def| {
                 Self::progress_of(user, def.concept.id).state != KnowledgeState::Mastered
                     && Self::is_ready(user, def)
@@ -473,7 +552,10 @@ impl LearningEngine {
             .map(|def| def.concept.clone())
     }
 
-    pub async fn list_concepts(&self, user_id: uuid::Uuid) -> Result<Vec<ConceptDetail>, EngineError> {
+    pub async fn list_concepts(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<Vec<ConceptDetail>, EngineError> {
         let user = self.load_user_progress(user_id).await?;
         let track = Self::active_track(&user);
         Ok(CATALOG
@@ -523,7 +605,11 @@ impl LearningEngine {
             .collect())
     }
 
-    pub async fn get_track(&self, user_id: uuid::Uuid, track_id: &str) -> Result<TrackDetail, EngineError> {
+    pub async fn get_track(
+        &self,
+        user_id: uuid::Uuid,
+        track_id: &str,
+    ) -> Result<TrackDetail, EngineError> {
         let track = crate::catalog::find_track(track_id)
             .ok_or_else(|| EngineError::NotFound(format!("track '{track_id}' not found")))?;
         let user = self.load_user_progress(user_id).await?;
@@ -555,7 +641,10 @@ impl LearningEngine {
             }
         }
 
-        let mastered_topics = topics.iter().filter(|t| t.state == KnowledgeState::Mastered).count() as u32;
+        let mastered_topics = topics
+            .iter()
+            .filter(|t| t.state == KnowledgeState::Mastered)
+            .count() as u32;
         let mastered_concepts = CATALOG
             .iter()
             .filter(|d| d.concept.track == track.id)
@@ -574,7 +663,11 @@ impl LearningEngine {
             selected: selected.as_deref() == Some(track.id),
         };
 
-        Ok(TrackDetail { track: summary, chapters, topics })
+        Ok(TrackDetail {
+            track: summary,
+            chapters,
+            topics,
+        })
     }
 
     pub async fn get_topic(
@@ -587,11 +680,21 @@ impl LearningEngine {
             .filter(|(t, _, _)| t.id == track_id)
             .ok_or_else(|| EngineError::NotFound(format!("topic '{topic_id}' not found")))?;
         let user = self.load_user_progress(user_id).await?;
-        let ci = track.chapters.iter().position(|c| c.id == chapter.id).unwrap();
-        let ti = chapter.topics.iter().position(|t| t.id == topic.id).unwrap();
+        let ci = track
+            .chapters
+            .iter()
+            .position(|c| c.id == chapter.id)
+            .unwrap();
+        let ti = chapter
+            .topics
+            .iter()
+            .position(|t| t.id == topic.id)
+            .unwrap();
 
         if !Self::topic_ready(&user, track, ci, ti) {
-            return Err(EngineError::NotFound(format!("topic '{topic_id}' is locked")));
+            return Err(EngineError::NotFound(format!(
+                "topic '{topic_id}' is locked"
+            )));
         }
 
         let concept = CATALOG
@@ -613,7 +716,11 @@ impl LearningEngine {
         }))
     }
 
-    pub async fn select_track(&self, user_id: uuid::Uuid, track_id: &str) -> Result<TrackSummary, EngineError> {
+    pub async fn select_track(
+        &self,
+        user_id: uuid::Uuid,
+        track_id: &str,
+    ) -> Result<TrackSummary, EngineError> {
         let track = crate::catalog::find_track(track_id)
             .ok_or_else(|| EngineError::NotFound(format!("track '{track_id}' not found")))?;
         self.repo.upsert_track(user_id, track_id).await?;
@@ -631,7 +738,11 @@ impl LearningEngine {
         })
     }
 
-    pub async fn get_concept(&self, user_id: uuid::Uuid, id: &str) -> Result<ConceptDetail, EngineError> {
+    pub async fn get_concept(
+        &self,
+        user_id: uuid::Uuid,
+        id: &str,
+    ) -> Result<ConceptDetail, EngineError> {
         let def = Self::find(id)?;
         let user = self.load_user_progress(user_id).await?;
         if let Some(active) = Self::active_track(&user)
@@ -644,7 +755,11 @@ impl LearningEngine {
         Ok(Self::detail(&user, def))
     }
 
-    pub async fn introduce(&self, user_id: uuid::Uuid, id: &str) -> Result<ConceptDetail, EngineError> {
+    pub async fn introduce(
+        &self,
+        user_id: uuid::Uuid,
+        id: &str,
+    ) -> Result<ConceptDetail, EngineError> {
         let def = Self::find(id)?;
         let mut user = self.load_user_progress(user_id).await?;
         if let Some(active) = Self::active_track(&user)
@@ -654,18 +769,32 @@ impl LearningEngine {
                 "concept '{id}' not found in track '{active}'"
             )));
         }
-        let entry = user.concepts.entry(id.to_string()).or_default();
+        let entry = user
+            .concepts
+            .entry(id.to_string())
+            .or_insert_with(|| ConceptProgress {
+                concept_id: id.to_string(),
+                ..Default::default()
+            });
         if entry.state == KnowledgeState::NotStarted {
             entry.state = KnowledgeState::Introduced;
-            self.repo.upsert_concept_progress(user_id, &entry.clone()).await?;
+            self.repo
+                .upsert_concept_progress(user_id, &entry.clone())
+                .await?;
         }
         Ok(Self::detail(&user, def))
     }
 
-    pub async fn set_goal(&self, user_id: uuid::Uuid, objective: &str) -> Result<GoalOutcome, EngineError> {
+    pub async fn set_goal(
+        &self,
+        user_id: uuid::Uuid,
+        objective: &str,
+    ) -> Result<GoalOutcome, EngineError> {
         let objective = objective.trim();
         if objective.is_empty() {
-            return Err(EngineError::Validation("objective must not be empty".into()));
+            return Err(EngineError::Validation(
+                "objective must not be empty".into(),
+            ));
         }
         if objective.chars().count() > MAX_GOAL_CHARS {
             return Err(EngineError::Validation(format!(
@@ -711,7 +840,13 @@ impl LearningEngine {
             )));
         }
 
-        let entry = user.concepts.entry(id.to_string()).or_default();
+        let entry = user
+            .concepts
+            .entry(id.to_string())
+            .or_insert_with(|| ConceptProgress {
+                concept_id: id.to_string(),
+                ..Default::default()
+            });
         entry.attempts += 1;
         entry.best_score = entry.best_score.max(score);
         entry.last_evaluated_at = now.timestamp();
@@ -720,7 +855,21 @@ impl LearningEngine {
         }
         entry.state = Self::next_state(entry.state, entry.passes, entry.best_score, passed);
 
-        self.repo.upsert_concept_progress(user_id, &entry.clone()).await?;
+        // SM-2 spaced repetition scheduling: interval + ease factor + repetitions.
+        let scheduler = Sm2Scheduler::default();
+        let quality = Quality::from_score(score as u8, passed);
+        let (interval_minutes, ease_factor, _sm2_state) = scheduler.next_interval(entry, quality);
+        entry.interval_minutes = interval_minutes;
+        entry.ease_factor = ease_factor;
+        entry.repetitions = match quality {
+            Quality::Again => 0,
+            _ => entry.repetitions + 1,
+        };
+        entry.last_reviewed = Some(now);
+
+        self.repo
+            .upsert_concept_progress(user_id, &entry.clone())
+            .await?;
 
         let record = AttemptRecord {
             user_id,
@@ -742,12 +891,19 @@ impl LearningEngine {
         })
     }
 
-    pub async fn progress_summary(&self, user_id: uuid::Uuid) -> Result<serde_json::Value, EngineError> {
+    pub async fn progress_summary(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<serde_json::Value, EngineError> {
         let user = self.load_user_progress(user_id).await?;
         let active = Self::active_track(&user);
         let scoped: Vec<_> = CATALOG
             .iter()
-            .filter(|d| active.as_ref().is_none_or(|t| d.concept.track == t.as_str()))
+            .filter(|d| {
+                active
+                    .as_ref()
+                    .is_none_or(|t| d.concept.track == t.as_str())
+            })
             .collect();
         let mastered = scoped
             .iter()
@@ -764,6 +920,160 @@ impl LearningEngine {
             "attempts": attempts,
             "next": Self::next_concept(&user),
         }))
+    }
+
+    /// Review cards that are due now, most overdue first.
+    pub async fn due_reviews(
+        &self,
+        user_id: uuid::Uuid,
+        limit: usize,
+    ) -> Result<serde_json::Value, EngineError> {
+        let user = self.load_user_progress(user_id).await?;
+        let now = Utc::now();
+        let track = Self::active_track(&user);
+        let mut cards: Vec<(chrono::DateTime<Utc>, ConceptDef, ConceptProgress)> = Vec::new();
+
+        for def in CATALOG {
+            if track
+                .as_ref()
+                .is_some_and(|t| def.concept.track != t.as_str())
+            {
+                continue;
+            }
+            let progress = Self::progress_of(&user, def.concept.id);
+            if progress.state == KnowledgeState::NotStarted || progress.interval_minutes <= 0 {
+                continue;
+            }
+            let Some(last) = progress.last_reviewed else {
+                continue;
+            };
+            let next_review = last + chrono::Duration::minutes(progress.interval_minutes);
+            if next_review <= now {
+                cards.push((next_review, def.clone(), progress));
+            }
+        }
+        cards.sort_by_key(|c| c.0);
+        cards.truncate(limit.clamp(1, 100));
+
+        let items: Vec<serde_json::Value> = cards
+            .into_iter()
+            .map(|(next_review, def, progress)| {
+                serde_json::json!({
+                    "concept": def.concept,
+                    "question": def.question,
+                    "state": progress.state,
+                    "interval_minutes": progress.interval_minutes,
+                    "ease_factor": progress.ease_factor,
+                    "repetitions": progress.repetitions,
+                    "due_at": next_review.to_rfc3339(),
+                    "overdue_days": (now - next_review).num_days().max(0),
+                })
+            })
+            .collect();
+
+        Ok(serde_json::json!({ "reviews": items, "count": items.len() }))
+    }
+
+    /// Review cards scheduled in the next `days` days.
+    pub async fn upcoming_reviews(
+        &self,
+        user_id: uuid::Uuid,
+        days: i64,
+        limit: usize,
+    ) -> Result<serde_json::Value, EngineError> {
+        let user = self.load_user_progress(user_id).await?;
+        let now = Utc::now();
+        let cutoff = now + chrono::Duration::days(days.clamp(1, 365));
+        let track = Self::active_track(&user);
+        let mut cards: Vec<(chrono::DateTime<Utc>, ConceptDef, ConceptProgress)> = Vec::new();
+
+        for def in CATALOG {
+            if track
+                .as_ref()
+                .is_some_and(|t| def.concept.track != t.as_str())
+            {
+                continue;
+            }
+            let progress = Self::progress_of(&user, def.concept.id);
+            if matches!(
+                progress.state,
+                KnowledgeState::NotStarted | KnowledgeState::Introduced
+            ) {
+                continue;
+            }
+            let Some(last) = progress.last_reviewed else {
+                continue;
+            };
+            let next_review = last + chrono::Duration::minutes(progress.interval_minutes.max(10));
+            if next_review <= cutoff {
+                cards.push((next_review, def.clone(), progress));
+            }
+        }
+        cards.sort_by_key(|c| c.0);
+        cards.truncate(limit.clamp(1, 100));
+
+        let items: Vec<serde_json::Value> = cards
+            .into_iter()
+            .map(|(next_review, def, progress)| {
+                serde_json::json!({
+                    "concept": def.concept,
+                    "question": def.question,
+                    "state": progress.state,
+                    "interval_minutes": progress.interval_minutes,
+                    "ease_factor": progress.ease_factor,
+                    "repetitions": progress.repetitions,
+                    "due_at": next_review.to_rfc3339(),
+                    "is_due": next_review <= now,
+                })
+            })
+            .collect();
+
+        Ok(serde_json::json!({ "reviews": items, "count": items.len() }))
+    }
+
+    /// Learning analytics: mastery, pass rate, streak, weak concepts, activity.
+    pub async fn analytics(&self, user_id: uuid::Uuid) -> Result<serde_json::Value, EngineError> {
+        let user = self.load_user_progress(user_id).await?;
+        let track = Self::active_track(&user);
+        let concepts: Vec<Concept> = Self::all_concepts()
+            .into_iter()
+            .filter(|c| track.as_ref().is_none_or(|t| c.track == t.as_str()))
+            .collect();
+        let rows = self.repo.list_concept_progress(user_id).await?;
+        let attempts = self.repo.list_attempts(user_id, 2000).await?;
+        let summary = analytics::build(&concepts, &rows, &attempts);
+        Ok(serde_json::to_value(summary).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// Knowledge graph snapshot for the learner's progress.
+    pub async fn knowledge_graph(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<serde_json::Value, EngineError> {
+        let rows = self.repo.list_concept_progress(user_id).await?;
+        let progress = analytics::progress_map(&rows);
+        let concepts = Self::all_concepts();
+        let (nodes, edges) = graph::snapshot(&concepts, &progress);
+        Ok(serde_json::json!({ "nodes": nodes, "edges": edges }))
+    }
+
+    /// Optimal prerequisite path toward a target concept.
+    pub async fn learning_path(
+        &self,
+        user_id: uuid::Uuid,
+        target: &str,
+    ) -> Result<serde_json::Value, EngineError> {
+        let user = self.load_user_progress(user_id).await?;
+        let mastered: std::collections::HashSet<String> = user
+            .concepts
+            .iter()
+            .filter(|(_, p)| p.state == KnowledgeState::Mastered)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let concepts = Self::all_concepts();
+        let path = graph::learning_path(&concepts, &mastered, target)
+            .ok_or_else(|| EngineError::NotFound(format!("concept '{target}' not found")))?;
+        Ok(serde_json::json!({ "target": target, "path": path }))
     }
 
     fn grade(def: &ConceptDef, answer: &str) -> (u32, bool) {
@@ -823,19 +1133,31 @@ mod tests {
     #[test]
     fn grading_is_deterministic_keyword_coverage() {
         let def = LearningEngine::find("internet-http").unwrap();
-        let (good, _) = Self::grade(
+        let (good, _) = LearningEngine::grade(
             def,
             "DNS meneruskan browser ke server lalu HTTP request dan response, HTTPS mengamankan.",
         );
-        let (bad, _) = Self::grade(def, "tidak tahu sama sekali");
+        let (bad, _) = LearningEngine::grade(def, "tidak tahu sama sekali");
         assert!(good >= PASS_SCORE, "good answer scored {good}");
         assert_eq!(bad, 0);
     }
 
     #[test]
     fn mastery_requires_two_passes_and_a_strong_best_score() {
-        let engine = LearningEngine::new(crate::persistence::PostgresRepo::new(sqlx::PgPool::connect("postgresql://").await.unwrap()));
-        let strong = "DNS request response HTTP HTTPS server browser";
-        // Note: Integration tests would need a real database
+        let first = LearningEngine::next_state(KnowledgeState::NotStarted, 1, 90, true);
+        assert_eq!(first, KnowledgeState::Tentative);
+        let second = LearningEngine::next_state(first, 2, 90, true);
+        assert_eq!(second, KnowledgeState::Mastered);
+        let lapsed = LearningEngine::next_state(second, 2, 90, false);
+        assert_eq!(lapsed, KnowledgeState::NeedsReview);
+    }
+
+    #[test]
+    fn graph_learning_path_orders_prerequisites() {
+        let concepts = LearningEngine::all_concepts();
+        let path = graph::learning_path(&concepts, &std::collections::HashSet::new(), "css-layout")
+            .expect("target exists");
+        assert_eq!(path.first().map(String::as_str), Some("internet-http"));
+        assert_eq!(path.last().map(String::as_str), Some("css-layout"));
     }
 }

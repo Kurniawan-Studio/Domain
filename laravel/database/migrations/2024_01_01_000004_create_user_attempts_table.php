@@ -1,28 +1,32 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('user_attempts', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('user_id');
-            $table->string('concept_id', 100);
-            $table->text('question');
-            $table->text('answer');
-            $table->unsignedInteger('score');
-            $table->boolean('passed');
-            $table->timestamp('evaluated_at');
-            $table->timestamps();
-
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
-            $table->index(['user_id', 'concept_id']);
-            $table->index('user_id');
-        });
+        if (Schema::hasTable('user_attempts')) {
+            return;
+        }
+        DB::statement(<<<'SQL'
+CREATE TABLE user_attempts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    concept_id VARCHAR(100) NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    passed BOOLEAN NOT NULL,
+    evaluated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
+SQL);
+        DB::statement('CREATE INDEX IF NOT EXISTS idx_user_attempts_user_id ON user_attempts(user_id)');
+        DB::statement('CREATE INDEX IF NOT EXISTS idx_user_attempts_concept_id ON user_attempts(concept_id)');
+        DB::statement('CREATE INDEX IF NOT EXISTS idx_user_attempts_user_concept ON user_attempts(user_id, concept_id)');
     }
 
     public function down(): void

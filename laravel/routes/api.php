@@ -5,20 +5,18 @@ use App\Http\Controllers\Api\LearningController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    // Health check (public)
     Route::get('/health', [LearningController::class, 'health']);
 
-    // Auth routes (public)
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/register', [AuthController::class, 'register']);
-    Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+    Route::middleware('throttle:auth')->group(function () {
+        Route::post('/auth/login', [AuthController::class, 'login']);
+        Route::post('/auth/register', [AuthController::class, 'register']);
+        Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+    });
 
-    // Protected routes
     Route::middleware('auth:api')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
 
-        // Learning routes
         Route::get('/tracks', [LearningController::class, 'listTracks']);
         Route::get('/tracks/{track}', [LearningController::class, 'getTrack']);
         Route::get('/tracks/{track}/topics/{topic}', [LearningController::class, 'getTopic']);
@@ -31,5 +29,11 @@ Route::prefix('v1')->group(function () {
 
         Route::post('/goal', [LearningController::class, 'setGoal']);
         Route::get('/progress', [LearningController::class, 'getProgress']);
+
+        Route::get('/reviews/due', [LearningController::class, 'dueReviews']);
+        Route::get('/reviews/upcoming', [LearningController::class, 'upcomingReviews']);
+        Route::get('/analytics', [LearningController::class, 'analytics']);
+        Route::get('/graph', [LearningController::class, 'graph']);
+        Route::get('/graph/path', [LearningController::class, 'graphPath']);
     });
 });

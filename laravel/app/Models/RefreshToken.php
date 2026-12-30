@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class RefreshToken extends Model
 {
-    use HasFactory;
-
     protected $table = 'refresh_tokens';
+
+    public $timestamps = false;
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
 
     protected $fillable = [
         'user_id',
@@ -22,7 +26,20 @@ class RefreshToken extends Model
     protected $casts = [
         'expires_at' => 'datetime',
         'revoked_at' => 'datetime',
+        'created_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (RefreshToken $token) {
+            if (empty($token->id)) {
+                $token->id = (string) Str::uuid();
+            }
+            if (empty($token->created_at)) {
+                $token->created_at = now();
+            }
+        });
+    }
 
     public function user()
     {
@@ -31,6 +48,6 @@ class RefreshToken extends Model
 
     public function isActive(): bool
     {
-        return $this->revoked_at === null && $this->expires_at->isFuture();
+        return $this->revoked_at === null && $this->expires_at !== null && $this->expires_at->isFuture();
     }
 }

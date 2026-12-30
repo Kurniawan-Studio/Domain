@@ -1,7 +1,16 @@
-use crate::domain::{AttemptRecord, ConceptProgress, KnowledgeState};
+use crate::domain::{AttemptRecord, ConceptProgress};
 use crate::learning::EngineError;
+use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
+
+fn epoch_to_datetime(secs: i64) -> Option<DateTime<Utc>> {
+    if secs <= 0 {
+        None
+    } else {
+        DateTime::<Utc>::from_timestamp(secs, 0)
+    }
+}
 
 #[derive(Clone)]
 pub struct PostgresRepo {
@@ -72,22 +81,27 @@ impl PostgresRepo {
 
     // Refresh Tokens
     pub async fn create_refresh_token(&self, token: &RefreshTokenRow) -> Result<(), EngineError> {
-        sqlx::query(r#"INSERT INTO refresh_tokens (id, user_id, token, expires_at)
-               VALUES ($1, $2, $3, $4)"#)
-            .bind(token.id)
-            .bind(token.user_id)
-            .bind(token.token.clone())
-            .bind(token.expires_at)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+        sqlx::query(
+            r#"INSERT INTO refresh_tokens (id, user_id, token, expires_at)
+               VALUES ($1, $2, $3, $4)"#,
+        )
+        .bind(token.id)
+        .bind(token.user_id)
+        .bind(token.token.clone())
+        .bind(token.expires_at)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| EngineError::Validation(e.to_string()))?;
         Ok(())
     }
 
-    pub async fn find_refresh_token(&self, token: &str) -> Result<Option<RefreshTokenRow>, EngineError> {
+    pub async fn find_refresh_token(
+        &self,
+        token: &str,
+    ) -> Result<Option<RefreshTokenRow>, EngineError> {
         let row = sqlx::query_as::<_, RefreshTokenRow>(
             r#"SELECT id, user_id, token, expires_at, revoked_at, replaced_by_token, created_at
-               FROM refresh_tokens WHERE token = $1"#
+               FROM refresh_tokens WHERE token = $1"#,
         )
         .bind(token)
         .fetch_optional(&self.pool)
@@ -96,7 +110,11 @@ impl PostgresRepo {
         Ok(row)
     }
 
-    pub async fn revoke_refresh_token(&self, token: &str, replaced_by: Option<&str>) -> Result<(), EngineError> {
+    pub async fn revoke_refresh_token(
+        &self,
+        token: &str,
+        replaced_by: Option<&str>,
+    ) -> Result<(), EngineError> {
         sqlx::query(r#"UPDATE refresh_tokens SET revoked_at = NOW(), replaced_by_token = $2 WHERE token = $1"#)
             .bind(token)
             .bind(replaced_by)
@@ -106,8 +124,13 @@ impl PostgresRepo {
         Ok(())
     }
 
-    pub async fn cleanup_old_refresh_tokens(&self, user_id: Uuid, keep: i64) -> Result<(), EngineError> {
-        sqlx::query(r#"UPDATE refresh_tokens
+    pub async fn cleanup_old_refresh_tokens(
+        &self,
+        user_id: Uuid,
+        keep: i64,
+    ) -> Result<(), EngineError> {
+        sqlx::query(
+            r#"UPDATE refresh_tokens
                SET revoked_at = NOW()
                WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
                AND id NOT IN (
@@ -115,19 +138,24 @@ impl PostgresRepo {
                    WHERE user_id = $1 AND revoked_at IS NULL
                    ORDER BY created_at DESC
                    LIMIT $2
-               )"#)
-            .bind(user_id)
-            .bind(keep)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| EngineError::Validation(e.to_string()))?;
+               )"#,
+        )
+        .bind(user_id)
+        .bind(keep)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| EngineError::Validation(e.to_string()))?;
         Ok(())
     }
 
     // Concept Progress
-    pub async fn get_concept_progress(&self, user_id: Uuid, concept_id: &str) -> Result<Option<ConceptProgressRow>, EngineError> {
+    pub async fn get_concept_progress(
+        &self,
+        user_id: Uuid,
+        concept_id: &str,
+    ) -> Result<Option<ConceptProgressRow>, EngineError> {
         let row = sqlx::query_as::<_, ConceptProgressRow>(
-            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, created_at, updated_at
+            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
                FROM user_concept_progress WHERE user_id = $1 AND concept_id = $2"#
         )
         .bind(user_id)
@@ -138,15 +166,23 @@ impl PostgresRepo {
         Ok(row)
     }
 
-    pub async fn upsert_concept_progress(&self, user_id: Uuid, progress: &ConceptProgress) -> Result<(), EngineError> {
-        sqlx::query(r#"INSERT INTO user_concept_progress (user_id, concept_id, state, attempts, passes, best_score, last_evaluated_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
+    pub async fn upsert_concept_progress(
+        &self,
+        user_id: Uuid,
+        progress: &ConceptProgress,
+    ) -> Result<(), EngineError> {
+        sqlx::query(r#"INSERT INTO user_concept_progress (user_id, concept_id, state, attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                ON CONFLICT (user_id, concept_id) DO UPDATE SET
                    state = EXCLUDED.state,
                    attempts = EXCLUDED.attempts,
                    passes = EXCLUDED.passes,
                    best_score = EXCLUDED.best_score,
                    last_evaluated_at = EXCLUDED.last_evaluated_at,
+                   interval_minutes = EXCLUDED.interval_minutes,
+                   ease_factor = EXCLUDED.ease_factor,
+                   repetitions = EXCLUDED.repetitions,
+                   last_reviewed = EXCLUDED.last_reviewed,
                    updated_at = NOW()"#)
             .bind(user_id)
             .bind(progress.concept_id.clone())
@@ -154,16 +190,23 @@ impl PostgresRepo {
             .bind(progress.attempts as i32)
             .bind(progress.passes as i32)
             .bind(progress.best_score as i32)
-            .bind(progress.last_evaluated_at)
+            .bind(epoch_to_datetime(progress.last_evaluated_at))
+            .bind(progress.interval_minutes)
+            .bind(progress.ease_factor)
+            .bind(progress.repetitions as i32)
+            .bind(progress.last_reviewed)
             .execute(&self.pool)
             .await
             .map_err(|e| EngineError::Validation(e.to_string()))?;
         Ok(())
     }
 
-    pub async fn list_concept_progress(&self, user_id: Uuid) -> Result<Vec<ConceptProgressRow>, EngineError> {
+    pub async fn list_concept_progress(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<ConceptProgressRow>, EngineError> {
         let rows = sqlx::query_as::<_, ConceptProgressRow>(
-            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, created_at, updated_at
+            r#"SELECT user_id, concept_id, state as "state: _", attempts, passes, best_score, last_evaluated_at, interval_minutes, ease_factor, repetitions, last_reviewed, created_at, updated_at
                FROM user_concept_progress WHERE user_id = $1"#
         )
         .bind(user_id)
@@ -184,11 +227,45 @@ impl PostgresRepo {
             .bind(attempt.answer.clone())
             .bind(attempt.score as i32)
             .bind(attempt.passed)
-            .bind(attempt.evaluated_at)
+            .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(Utc::now))
             .execute(&self.pool)
             .await
             .map_err(|e| EngineError::Validation(e.to_string()))?;
         Ok(())
+    }
+
+    /// Most recent attempts for analytics. Ordered newest first.
+    pub async fn list_attempts(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<AttemptRecord>, EngineError> {
+        let rows = sqlx::query(
+            r#"SELECT user_id, concept_id, question, answer, score, passed, evaluated_at
+               FROM user_attempts WHERE user_id = $1
+               ORDER BY evaluated_at DESC LIMIT $2"#,
+        )
+        .bind(user_id)
+        .bind(limit.clamp(1, 2000))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| EngineError::Validation(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let evaluated_at: Option<DateTime<Utc>> = row.get("evaluated_at");
+                AttemptRecord {
+                    user_id: row.get("user_id"),
+                    concept_id: row.get("concept_id"),
+                    question: row.get("question"),
+                    answer: row.get("answer"),
+                    score: row.get::<i32, _>("score").max(0) as u32,
+                    passed: row.get("passed"),
+                    evaluated_at: evaluated_at.map(|dt| dt.timestamp()).unwrap_or(0),
+                }
+            })
+            .collect())
     }
 
     pub async fn count_attempts(&self, user_id: Uuid) -> Result<i64, EngineError> {
@@ -288,6 +365,10 @@ pub struct ConceptProgressRow {
     pub passes: i32,
     pub best_score: i32,
     pub last_evaluated_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub interval_minutes: i64,
+    pub ease_factor: f32,
+    pub repetitions: i32,
+    pub last_reviewed: Option<chrono::DateTime<chrono::Utc>>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }

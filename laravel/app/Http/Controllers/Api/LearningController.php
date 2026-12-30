@@ -6,20 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Learning\AttemptRequest;
 use App\Http\Requests\Learning\GoalRequest;
 use App\Http\Requests\Learning\SelectTrackRequest;
-use App\Services\LearningEngine;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 
+/**
+ * Laravel owns auth/platform; the Rust core owns the learning engine.
+ * These endpoints validate the Laravel JWT and transparently proxy to Rust.
+ */
 class LearningController extends Controller
 {
-    protected LearningEngine $engine;
-
-    public function __construct(LearningEngine $engine)
-    {
-        $this->engine = $engine;
-    }
-
     public function health(): JsonResponse
     {
         return response()->json([
@@ -30,87 +27,123 @@ class LearningController extends Controller
         ]);
     }
 
-    public function listTracks(): JsonResponse
+    public function listTracks(Request $request): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $tracks = $this->engine->listTracks($user);
-        return response()->json(['tracks' => $tracks]);
+        return $this->proxy($request, 'GET', '/api/v1/tracks');
     }
 
-    public function getTrack(string $track): JsonResponse
+    public function getTrack(Request $request, string $track): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $detail = $this->engine->getTrack($user, $track);
-        return $detail ? response()->json($detail) : response()->json(['error' => "Track '{$track}' not found"], 404);
+        return $this->proxy($request, 'GET', '/api/v1/tracks/' . rawurlencode($track));
     }
 
-    public function getTopic(string $track, string $topic): JsonResponse
+    public function getTopic(Request $request, string $track, string $topic): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $detail = $this->engine->getTopic($user, $track, $topic);
-        return $detail ? response()->json($detail) : response()->json(['error' => "Topic '{$topic}' not found or locked"], 404);
+        return $this->proxy(
+            $request,
+            'GET',
+            '/api/v1/tracks/' . rawurlencode($track) . '/topics/' . rawurlencode($topic)
+        );
     }
 
-    public function selectTrack(string $track, SelectTrackRequest $request): JsonResponse
+    public function selectTrack(SelectTrackRequest $request, string $track): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        try {
-            $summary = $this->engine->selectTrack($user, $track);
-            return response()->json($summary);
-        } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 404);
-        }
+        return $this->proxy(
+            $request,
+            'POST',
+            '/api/v1/tracks/' . rawurlencode($track) . '/select',
+            ['track' => $track]
+        );
     }
 
     public function listConcepts(Request $request): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $trackFilter = $request->query('track');
-        $concepts = $this->engine->listConcepts($user, $trackFilter);
-        return response()->json(['concepts' => $concepts]);
+        return $this->proxy($request, 'GET', '/api/v1/concepts');
     }
 
-    public function getConcept(string $id): JsonResponse
+    public function getConcept(Request $request, string $id): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $detail = $this->engine->getConcept($user, $id);
-        return $detail ? response()->json($detail) : response()->json(['error' => "Concept '{$id}' not found"], 404);
+        return $this->proxy($request, 'GET', '/api/v1/concepts/' . rawurlencode($id));
     }
 
-    public function introduceConcept(string $id): JsonResponse
+    public function introduceConcept(Request $request, string $id): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $detail = $this->engine->introduceConcept($user, $id);
-        return $detail ? response()->json($detail) : response()->json(['error' => "Concept '{$id}' not found"], 404);
+        return $this->proxy($request, 'POST', '/api/v1/concepts/' . rawurlencode($id) . '/introduce');
     }
 
-    public function submitAttempt(string $id, AttemptRequest $request): JsonResponse
+    public function submitAttempt(AttemptRequest $request, string $id): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        try {
-            $outcome = $this->engine->submitAttempt($user, $id, $request->answer);
-            return response()->json($outcome);
-        } catch (\Exception $e) {
-            $code = str_contains($e->getMessage(), 'not found') ? 404 : 400;
-            return response()->json(['error' => $e->getMessage()], $code);
-        }
+        return $this->proxy(
+            $request,
+            'POST',
+            '/api/v1/concepts/' . rawurlencode($id) . '/attempts',
+            ['answer' => $request->answer]
+        );
     }
 
     public function setGoal(GoalRequest $request): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        try {
-            $outcome = $this->engine->setGoal($user, $request->objective);
-            return response()->json($outcome);
-        } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 400);
-        }
+        return $this->proxy($request, 'POST', '/api/v1/goal', ['objective' => $request->objective]);
     }
 
-    public function getProgress(): JsonResponse
+    public function getProgress(Request $request): JsonResponse
     {
-        $user = Auth::guard('api')->user();
-        $summary = $this->engine->getProgressSummary($user);
-        return response()->json($summary);
+        return $this->proxy($request, 'GET', '/api/v1/progress');
+    }
+
+    public function dueReviews(Request $request): JsonResponse
+    {
+        return $this->proxy($request, 'GET', '/api/v1/reviews/due');
+    }
+
+    public function upcomingReviews(Request $request): JsonResponse
+    {
+        return $this->proxy($request, 'GET', '/api/v1/reviews/upcoming');
+    }
+
+    public function analytics(Request $request): JsonResponse
+    {
+        return $this->proxy($request, 'GET', '/api/v1/analytics');
+    }
+
+    public function graph(Request $request): JsonResponse
+    {
+        return $this->proxy($request, 'GET', '/api/v1/graph');
+    }
+
+    public function graphPath(Request $request): JsonResponse
+    {
+        return $this->proxy($request, 'GET', '/api/v1/graph/path');
+    }
+
+    protected function proxy(Request $request, string $method, string $path, array $payload = []): JsonResponse
+    {
+        $baseUrl = rtrim((string) config('services.rust.url'), '/');
+        if ($baseUrl === '') {
+            return response()->json(['error' => 'Rust core API is not configured'], 503);
+        }
+
+        $client = Http::baseUrl($baseUrl)
+            ->acceptJson()
+            ->timeout(15)
+            ->withToken((string) $request->bearerToken());
+
+        $query = $request->getQueryString();
+
+        try {
+            /** @var Response $response */
+            $response = $method === 'GET'
+                ? $client->get($path . ($query ? '?' . $query : ''))
+                : $client->post($path . ($query ? '?' . $query : ''), $payload);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'Rust core API unavailable'], 503);
+        }
+
+        $decoded = $response->json();
+        if ($decoded === null) {
+            $decoded = ['error' => trim($response->body()) ?: 'Upstream error'];
+        }
+
+        return response()->json($decoded, $response->status());
     }
 }
