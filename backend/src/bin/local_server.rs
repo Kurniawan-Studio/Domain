@@ -12,6 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(&addr).await?;
     println!("Domain backend listening on http://{addr}/api/v1/health");
 
-    axum::serve(listener, app::router(AppState::from_env())).await?;
+    let state = AppState::from_env().await?;
+    axum::serve(listener, app::router(state)).await?;
     Ok(())
 }

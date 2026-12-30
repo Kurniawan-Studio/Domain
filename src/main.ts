@@ -1,6 +1,6 @@
-const USER_ID = "local-user";
 const API = "/api/v1";
 
+// ===== Types =====
 interface Concept {
   id: string;
   title: string;
@@ -82,6 +82,42 @@ interface TopicDetail {
   concept: ConceptDetail | null;
 }
 
+interface AuthResponse {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    level: string;
+    topics: string[];
+  };
+  access_token: string;
+  refresh_token: string;
+}
+
+interface UserProgress {
+  goal?: string;
+  track?: string;
+  concepts: Record<string, ConceptProgress>;
+  attempts: AttemptRecord[];
+}
+
+interface ConceptProgress {
+  state: string;
+  attempts: number;
+  passes: number;
+  best_score: number;
+  last_evaluated_at: number;
+}
+
+interface AttemptRecord {
+  concept_id: string;
+  question: string;
+  answer: string;
+  score: number;
+  passed: boolean;
+  evaluated_at: number;
+}
+
 const STATE_LABELS: Record<string, string> = {
   not_started: "Belum dimulai",
   introduced: "Sudah dikenalkan",
@@ -91,55 +127,512 @@ const STATE_LABELS: Record<string, string> = {
   needs_review: "Perlu ditinjau ulang",
 };
 
+// ===== Topic & Level Data =====
+const TOPICS = [
+  { id: "internet-http", label: "Dasar Internet & HTTP", desc: "DNS, Request/Response, HTTPS" },
+  { id: "html", label: "HTML untuk Halaman Web", desc: "Semantik, Struktur, Form" },
+  { id: "css", label: "CSS & Tampilan Responsif", desc: "Flexbox, Grid, Media Query" },
+  { id: "javascript", label: "JavaScript & DOM", desc: "ES6+, Event Loop, Async" },
+  { id: "backend", label: "Backend, API & Database", desc: "REST, SQL, Auth, Deploy" },
+];
+
+const LEVELS = [
+  { id: "beginner", label: "Pemula — baru mulai dari nol", desc: "Belum pernah coding sama sekali" },
+  { id: "basic", label: "Dasar — sudah tahu HTML/CSS", desc: "Bisa bikin halaman statis simple" },
+  { id: "intermediate", label: "Menengah — pernah buat proyek kecil", desc: "Paham JS, pernah pakai framework" },
+  { id: "advanced", label: "Lanjutan — siap materi lanjutan", desc: "Siap system design, arsitektur" },
+];
+
+// ===== State =====
+let selectedTopics: string[] = [];
+let selectedLevel: string | null = null;
+let activeConcept: ConceptDetail | null = null;
+let activeTrackId: string | null = null;
+let lessonTopicId: string | null = null;
+let currentUser: AuthResponse["user"] | null = null;
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+
+// ===== DOM Helpers =====
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
   if (!el) throw new Error(`#${id} not found`);
   return el;
 }
 
+function $$(selector: string, root: Document | HTMLElement = document): NodeListOf<HTMLElement> {
+  return root.querySelectorAll(selector);
+}
+
+// ===== API =====
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> ?? {}),
+  };
+  if (accessToken) {
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
   const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers,
     ...init,
   });
+
+  if (res.status === 401 && refreshToken && !path.includes("/auth/")) {
+    // Try refresh
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      return api<T>(path, init); // Retry once
+    }
+    // Refresh failed, logout
+    await logout();
+    throw new Error("Sesi berakhir, silakan login lagi");
+  }
+
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
       const body = (await res.json()) as { error?: string };
       if (body.error) detail = body.error;
     } catch {
-      /* keep the status text */
+      // keep status text
     }
     throw new Error(detail);
   }
   return (await res.json()) as T;
 }
 
-let activeConcept: ConceptDetail | null = null;
-let activeTrackId: string | null = null;
-let lessonTopicId: string | null = null;
+// ===== Auth =====
+async function login(email: string, password: string): Promise<void> {
+  const data = await api<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  setAuth(data);
+}
 
-// ---------- Recall panel (existing flow) ----------
+async function register(name: string, email: string, password: string): Promise<void> {
+  const data = await api<AuthResponse>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password }),
+  });
+  setAuth(data);
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  try {
+    const data = await api<{ access_token: string }>("/auth/refresh", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    accessToken = data.access_token;
+    localStorage.setItem("domain_access_token", accessToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function setAuth(data: AuthResponse): void {
+  currentUser = data.user;
+  accessToken = data.access_token;
+  refreshToken = data.refresh_token;
+  localStorage.setItem("domain_user", JSON.stringify(currentUser));
+  localStorage.setItem("domain_access_token", accessToken);
+  localStorage.setItem("domain_refresh_token", refreshToken);
+  applyAuthUI();
+}
+
+async function loadSession(): Promise<boolean> {
+  const userStr = localStorage.getItem("domain_user");
+  const at = localStorage.getItem("domain_access_token");
+  const rt = localStorage.getItem("domain_refresh_token");
+
+  if (userStr && at && rt) {
+    try {
+      currentUser = JSON.parse(userStr);
+      accessToken = at;
+      refreshToken = rt;
+      // Verify token still works
+      await api("/auth/me");
+      applyAuthUI();
+      return true;
+    } catch {
+      // Token invalid, clear
+      clearAuth();
+    }
+  }
+  return false;
+}
+
+function clearAuth(): void {
+  currentUser = null;
+  accessToken = null;
+  refreshToken = null;
+  localStorage.removeItem("domain_user");
+  localStorage.removeItem("domain_access_token");
+  localStorage.removeItem("domain_refresh_token");
+  // Also clear survey data
+  localStorage.removeItem("domain_selected_topics");
+  localStorage.removeItem("domain_selected_level");
+  selectedTopics = [];
+  selectedLevel = null;
+}
+
+async function logout(): Promise<void> {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // Ignore
+  }
+  clearAuth();
+  showPage("page-topic");
+  updateProgressDots(1);
+  $("#topbar").hidden = true;
+  $("#footer").hidden = true;
+  $("#logo-bg").classList.remove("logo-bg--subtle");
+}
+
+function applyAuthUI(): void {
+  if (currentUser) {
+    $("#topbar").hidden = false;
+    $("#footer").hidden = false;
+    $("#logo-bg").classList.add("logo-bg--subtle");
+    $("#user-name").textContent = currentUser.name;
+    $("#user-level").textContent = currentUser.level;
+    $("#user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
+  } else {
+    $("#topbar").hidden = true;
+    $("#footer").hidden = true;
+    $("#logo-bg").classList.remove("logo-bg--subtle");
+  }
+}
+
+// ===== Page Navigation =====
+type PageId = "page-topic" | "page-level" | "page-auth" | "page-dashboard";
+
+function showPage(pageId: PageId): void {
+  const pages = ["page-topic", "page-level", "page-auth", "page-dashboard"] as PageId[];
+  pages.forEach((id) => {
+    const el = $(id);
+    if (id === pageId) {
+      el.hidden = false;
+      el.classList.remove("hidden");
+      // Trigger reveal animation
+      requestAnimationFrame(() => el.classList.add("is-visible"));
+    } else {
+      el.hidden = true;
+      el.classList.add("hidden");
+      el.classList.remove("is-visible");
+    }
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function updateProgressDots(step: number): void {
+  $$(".page-dot").forEach((dot, i) => {
+    const dotStep = i + 1;
+    dot.classList.toggle("active", dotStep === step);
+    dot.classList.toggle("completed", dotStep < step);
+  });
+}
+
+// ===== Toast =====
+function showToast(message: string, type: "success" | "error" | "info" = "info"): void {
+  const container = $("#toast-container");
+  const toast = document.createElement("div");
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add("show"));
+  setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+// ===== Topic Page =====
+function renderTopics(): void {
+  const grid = $("#topic-grid");
+  grid.innerHTML = "";
+  TOPICS.forEach((topic) => {
+    const isSelected = selectedTopics.includes(topic.id);
+    const card = document.createElement("label");
+    card.className = `choice-card${isSelected ? " selected" : ""}`;
+    card.innerHTML = `
+      <input type="checkbox" name="topic" value="${topic.id}" ${isSelected ? "checked" : ""} />
+      <span>${topic.label}</span>
+      <small>${topic.desc}</small>
+    `;
+    card.addEventListener("click", (e) => {
+      if (e.target === card || (e.target as HTMLElement).tagName === "SPAN" || (e.target as HTMLElement).tagName === "SMALL") {
+        const input = card.querySelector("input") as HTMLInputElement;
+        input.checked = !input.checked;
+        handleTopicChange(input);
+      }
+    });
+    const input = card.querySelector("input") as HTMLInputElement;
+    input.addEventListener("change", () => handleTopicChange(input));
+    grid.appendChild(card);
+  });
+}
+
+function handleTopicChange(input: HTMLInputElement): void {
+  const card = input.closest(".choice-card") as HTMLElement;
+  if (input.checked) {
+    selectedTopics.push(input.value);
+    card.classList.add("selected");
+  } else {
+    selectedTopics = selectedTopics.filter((t) => t !== input.value);
+    card.classList.remove("selected");
+  }
+  $("#topic-error").hidden = true;
+  ($("#topic-next") as HTMLButtonElement).disabled = selectedTopics.length === 0;
+}
+
+async function handleTopicNext(): Promise<void> {
+  if (selectedTopics.length === 0) {
+    $("#topic-error").hidden = false;
+    $("#topic-error").textContent = "Pilih minimal satu topik dulu ya.";
+    return;
+  }
+  // Save to localStorage for persistence
+  localStorage.setItem("domain_selected_topics", JSON.stringify(selectedTopics));
+  showPage("page-level");
+  updateProgressDots(2);
+  renderLevels();
+}
+
+// ===== Level Page =====
+function renderLevels(): void {
+  const grid = $("#level-grid");
+  grid.innerHTML = "";
+  LEVELS.forEach((level) => {
+    const isSelected = selectedLevel === level.id;
+    const card = document.createElement("label");
+    card.className = `choice-card${isSelected ? " selected" : ""}`;
+    card.innerHTML = `
+      <input type="radio" name="level" value="${level.id}" ${isSelected ? "checked" : ""} />
+      <span>${level.label}</span>
+      <small>${level.desc}</small>
+    `;
+    card.addEventListener("click", (e) => {
+      if (e.target === card || (e.target as HTMLElement).tagName === "SPAN" || (e.target as HTMLElement).tagName === "SMALL") {
+        const input = card.querySelector("input") as HTMLInputElement;
+        input.checked = true;
+        handleLevelChange(input);
+      }
+    });
+    const input = card.querySelector("input") as HTMLInputElement;
+    input.addEventListener("change", () => handleLevelChange(input));
+    grid.appendChild(card);
+  });
+}
+
+function handleLevelChange(input: HTMLInputElement): void {
+  selectedLevel = input.value;
+  $$("#level-grid .choice-card").forEach((card) => card.classList.remove("selected"));
+  (input.closest(".choice-card") as HTMLElement).classList.add("selected");
+  $("#level-error").hidden = true;
+  ($("#level-next") as HTMLButtonElement).disabled = false;
+}
+
+async function handleLevelNext(): Promise<void> {
+  if (!selectedLevel) {
+    $("#level-error").hidden = false;
+    $("#level-error").textContent = "Pilih tingkat dulu ya.";
+    return;
+  }
+  localStorage.setItem("domain_selected_level", selectedLevel);
+  showPage("page-auth");
+  updateProgressDots(3);
+}
+
+function handleLevelBack(): void {
+  showPage("page-topic");
+  updateProgressDots(1);
+}
+
+// ===== Auth Page =====
+function toggleAuthMode(showRegister: boolean): void {
+  $("#login-form").classList.toggle("hidden", showRegister);
+  $("#register-form").classList.toggle("hidden", !showRegister);
+  $("#auth-toggle-text").textContent = showRegister ? "Sudah punya akun? " : "Belum punya akun? ";
+  ($("#auth-toggle") as HTMLElement).textContent = showRegister ? "Masuk di sini" : "Daftar di sini";
+  $("#login-error").hidden = true;
+  $("#register-error").hidden = true;
+}
+
+async function handleLogin(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  const email = ($("#login-email") as HTMLInputElement).value.trim();
+  const password = ($("#login-password") as HTMLInputElement).value;
+  const btn = $("#login-form").querySelector("button[type=submit]") as HTMLButtonElement;
+  btn.disabled = true;
+  btn.textContent = "Masuk...";
+
+  try {
+    await login(email, password);
+    // Save survey data to backend
+    await saveSurveyToBackend();
+    showToast("Berhasil masuk!", "success");
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    await loadDashboard();
+  } catch (error) {
+    $("#login-error").hidden = false;
+    $("#login-error").textContent = (error as Error).message;
+    showToast((error as Error).message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Masuk";
+  }
+}
+
+async function handleRegister(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  const name = ($("#register-name") as HTMLInputElement).value.trim();
+  const email = ($("#register-email") as HTMLInputElement).value.trim();
+  const password = ($("#register-password") as HTMLInputElement).value;
+  const btn = $("#register-form").querySelector("button[type=submit]") as HTMLButtonElement;
+  btn.disabled = true;
+  btn.textContent = "Mendaftar...";
+
+  try {
+    await register(name, email, password);
+    await saveSurveyToBackend();
+    showToast("Akun dibuat! Selamat datang.", "success");
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    await loadDashboard();
+  } catch (error) {
+    $("#register-error").hidden = false;
+    $("#register-error").textContent = (error as Error).message;
+    showToast((error as Error).message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Buat Akun";
+  }
+}
+
+async function saveSurveyToBackend(): Promise<void> {
+  if (!currentUser) return;
+  const goalText = `${selectedLevel} — fokus: ${selectedTopics.join(", ")}`;
+  try {
+    await api("/goal", {
+      method: "POST",
+      body: JSON.stringify({ objective: goalText }),
+    });
+  } catch {
+    // Ignore, localStorage has it
+  }
+}
+
+function handleAuthBack(): void {
+  showPage("page-level");
+  updateProgressDots(2);
+}
+
+// ===== Dashboard =====
+async function loadDashboard(): Promise<void> {
+  if (!currentUser) return;
+
+  try {
+    // Load tracks
+    const tracksData = await api<{ tracks: TrackSummary[] }>("/tracks");
+    renderDashboardTracks(tracksData.tracks);
+
+    // Load progress
+    const progress = await api<{ mastered: number; attempts: number; next?: Concept }>("/progress");
+    $("#stat-concepts").textContent = String(progress.mastered);
+    $("#stat-topics").textContent = String(progress.mastered); // Simplified
+
+    // Load next concept
+    if (progress.next) {
+      $("#continue-learning").innerHTML = `
+        <div class="choice-card" style="cursor: pointer;" id="next-concept-card">
+          <span><strong>${progress.next.title}</strong></span>
+          <small>Langkah selanjutmu</small>
+        </div>
+      `;
+      $("#next-concept-card")?.addEventListener("click", () => {
+        openRecallProgress(progress.next!);
+      });
+    } else {
+      $("#continue-learning").textContent = "Semua konsep awal sudah dikuasai! Pilih jalur di atas untuk lanjut.";
+    }
+  } catch (error) {
+    showToast(`Gagal memuat dashboard: ${(error as Error).message}`, "error");
+  }
+}
+
+function renderDashboardTracks(tracks: TrackSummary[]): void {
+  const wrap = $("#dashboard-tracks");
+  wrap.innerHTML = "";
+  tracks.forEach((track) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `track-card${track.selected ? " is-selected" : ""}${!track.ready ? " locked" : ""}`;
+    card.disabled = !track.ready;
+    card.innerHTML = `
+      <div class="track-head">
+        <strong>${track.title}</strong>
+        <span class="chip${track.selected ? "" : " locked"}">${track.selected ? "Jalur aktif" : track.ready ? "Buka peta" : "Terkunci"}</span>
+      </div>
+      <span class="track-sub">${track.subtitle}</span>
+      <span class="track-meta">${track.chapters} bab · ${track.topics} topik${track.mastered_topics > 0 ? ` · ${track.mastered_topics} dikuasai` : ""}</span>
+      <div class="progress-track"><div class="progress-fill" style="width: ${track.topics > 0 ? Math.round((track.mastered_topics / track.topics) * 100) : 0}%"></div></div>
+    `;
+    card.addEventListener("click", () => selectTrack(track.id));
+    wrap.appendChild(card);
+  });
+}
+
+async function selectTrack(trackId: string): Promise<void> {
+  try {
+    await api(`/tracks/${encodeURIComponent(trackId)}/select`, {
+      method: "POST",
+      body: JSON.stringify({ track: trackId }),
+    });
+    activeTrackId = trackId;
+    activeConcept = null;
+    await loadDashboard();
+    showToast(`Jalur "${trackId}" dipilih`, "success");
+  } catch (error) {
+    showToast(`Gagal membuka jalur: ${(error as Error).message}`, "error");
+  }
+}
+
+// ===== Recall (from existing flow) =====
+function openRecallProgress(concept: Concept): void {
+  // Fetch concept detail then open recall
+  api<ConceptDetail>(`/concepts/${encodeURIComponent(concept.id)}`)
+    .then((detail) => {
+      activeConcept = detail;
+      openRecall(detail);
+    })
+    .catch((error) => {
+      showToast(`Gagal memuat konsep: ${error.message}`, "error");
+    });
+}
 
 function openRecall(detail: ConceptDetail): void {
   activeConcept = detail;
-  $("recall-panel").hidden = false;
-  $("recall-question").textContent = detail.question;
-  $("recall-result").hidden = true;
-  $("recall-error").hidden = true;
+  $("#recall-panel").hidden = false;
+  $("#recall-question").textContent = detail.question;
+  $("#recall-result").hidden = true;
+  $("#recall-error").hidden = true;
   const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
   answer?.focus();
   document.getElementById("recall-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// ---------- Concepts / steps ----------
-
+// ===== Existing Recall/Concept/Map Logic (kept for dashboard deep-dive) =====
 function renderConcepts(allItems: ConceptDetail[]): void {
-  const list = $("concept-list");
+  const list = $("#concept-list");
   list.replaceChildren();
 
-  // Show only mastered concepts + the single next ready step.
-  // Everything else stays hidden until its turn (no dumping all material).
   const visible = allItems.filter(
     (item) => item.state === "mastered" || item.ready,
   );
@@ -196,13 +689,11 @@ function renderConcepts(allItems: ConceptDetail[]): void {
   });
 
   const mastered = allItems.filter((i) => i.state === "mastered").length;
-  $("step-label").textContent = `${mastered}/${allItems.length} konsep dikuasai`;
+  $("#step-label").textContent = `${mastered}/${allItems.length} konsep dikuasai`;
 }
 
 async function refreshConcepts(): Promise<void> {
-  const data = await api<{ concepts: ConceptDetail[] }>(
-    `/concepts?user=${encodeURIComponent(USER_ID)}`,
-  );
+  const data = await api<{ concepts: ConceptDetail[] }>(`/concepts`);
   renderConcepts(data.concepts);
   if (activeConcept) {
     const fresh = data.concepts.find((c) => c.concept.id === activeConcept?.concept.id);
@@ -210,30 +701,26 @@ async function refreshConcepts(): Promise<void> {
   }
 }
 
-// ---------- Tracks picker ----------
-
 async function refreshTracks(): Promise<void> {
-  const data = await api<{ tracks: TrackSummary[] }>(
-    `/tracks?user=${encodeURIComponent(USER_ID)}`,
-  );
+  const data = await api<{ tracks: TrackSummary[] }>(`/tracks`);
   renderTracks(data.tracks);
 
   const selected = data.tracks.find((t) => t.selected);
   if (selected) {
     activeTrackId = selected.id;
-    $("progress-label").textContent = `${selected.title} · ${selected.mastered_topics}/${selected.topics} topik`;
+    $("#progress-label").textContent = `${selected.title} · ${selected.mastered_topics}/${selected.topics} topik`;
     const pct = selected.topics > 0 ? Math.round((selected.mastered_topics / selected.topics) * 100) : 0;
-    ($("progress-fill") as HTMLElement).style.width = `${pct}%`;
-    void openTrack(selected.id, false);
+    ($("#progress-fill") as HTMLElement).style.width = `${pct}%`;
+    await openTrack(selected.id, false);
   } else {
-    $("progress-label").textContent = "Pilih satu jalur untuk mulai";
-    ($("progress-fill") as HTMLElement).style.width = "0%";
+    $("#progress-label").textContent = "Pilih satu jalur untuk mulai";
+    ($("#progress-fill") as HTMLElement).style.width = "0%";
   }
   await refreshConcepts();
 }
 
 function renderTracks(tracks: TrackSummary[]): void {
-  const wrap = $("track-list");
+  const wrap = $("#track-list");
   wrap.replaceChildren();
 
   for (const track of tracks) {
@@ -267,37 +754,14 @@ function renderTracks(tracks: TrackSummary[]): void {
   }
 }
 
-async function selectTrack(trackId: string): Promise<void> {
-  try {
-    await api(`/tracks/${encodeURIComponent(trackId)}/select?user=${encodeURIComponent(USER_ID)}`, {
-      method: "POST",
-      body: JSON.stringify({ track: trackId }),
-    });
-  } catch (error) {
-    showNotice(`Gagal membuka jalur: ${(error as Error).message}`);
-    return;
-  }
-  activeTrackId = trackId;
-  activeConcept = null;
-  $("recall-panel").hidden = true;
-  $("lesson-panel").hidden = true;
-  lessonTopicId = null;
-  await refreshTracks();
-  document.getElementById("map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-// ---------- Mind map ----------
-
 async function openTrack(trackId: string, scroll = true): Promise<void> {
-  const panel = $("map-panel");
-  const list = $("map-list");
+  const panel = $("#map-panel");
+  const list = $("#map-list");
   panel.hidden = false;
   list.innerHTML = '<p class="hint">Memuat peta…</p>';
 
   try {
-    const detail = await api<TrackDetail>(
-      `/tracks/${encodeURIComponent(trackId)}?user=${encodeURIComponent(USER_ID)}`,
-    );
+    const detail = await api<TrackDetail>(`/tracks/${encodeURIComponent(trackId)}`);
     renderMap(detail);
     if (scroll) {
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -308,7 +772,7 @@ async function openTrack(trackId: string, scroll = true): Promise<void> {
 }
 
 function renderMap(detail: TrackDetail): void {
-  const list = $("map-list");
+  const list = $("#map-list");
   list.replaceChildren();
 
   const topicsByChapter = new Map<string, TopicSummary[]>();
@@ -355,7 +819,6 @@ function renderMap(detail: TrackDetail): void {
     });
 
     const topics = topicsByChapter.get(chapter.id) ?? [];
-    // Progressive disclosure: show only ready topics + mastered ones.
     const visibleTopics = topics.filter((topic) => topic.ready || topic.state === "mastered");
 
     if (visibleTopics.length === 0) {
@@ -394,35 +857,31 @@ function renderMap(detail: TrackDetail): void {
   }
 }
 
-// ---------- Lesson (material on demand) ----------
-
 async function openLesson(trackId: string, topicId: string): Promise<void> {
-  const panel = $("lesson-panel");
+  const panel = $("#lesson-panel");
   panel.hidden = false;
-  $("lesson-title").textContent = "Memuat materi…";
-  $("lesson-brief").textContent = "";
-  $("lesson-points").replaceChildren();
-  $("lesson-action").replaceChildren();
+  $("#lesson-title").textContent = "Memuat materi…";
+  $("#lesson-brief").textContent = "";
+  $("#lesson-points").replaceChildren();
+  $("#lesson-action").replaceChildren();
   lessonTopicId = topicId;
 
   try {
-    const topic = await api<TopicDetail>(
-      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}?user=${encodeURIComponent(USER_ID)}`,
-    );
+    const topic = await api<TopicDetail>(`/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`);
     renderLesson(topic);
     panel.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
-    $("lesson-title").textContent = "Materi terkunci";
-    $("lesson-brief").textContent = `Topik ini belum terbuka: ${(error as Error).message}`;
+    $("#lesson-title").textContent = "Materi terkunci";
+    $("#lesson-brief").textContent = `Topik ini belum terbuka: ${(error as Error).message}`;
   }
 }
 
 function renderLesson(topic: TopicDetail): void {
-  $("lesson-title").textContent = topic.title;
-  $("lesson-chapter").textContent = `Bab ${topic.chapter_number} · ${topic.chapter_title}`;
-  $("lesson-brief").textContent = topic.brief;
+  $("#lesson-title").textContent = topic.title;
+  $("#lesson-chapter").textContent = `Bab ${topic.chapter_number} · ${topic.chapter_title}`;
+  $("#lesson-brief").textContent = topic.brief;
 
-  const points = $("lesson-points");
+  const points = $("#lesson-points");
   points.replaceChildren();
   for (const point of topic.points) {
     const li = document.createElement("li");
@@ -430,7 +889,7 @@ function renderLesson(topic: TopicDetail): void {
     points.append(li);
   }
 
-  const action = $("lesson-action");
+  const action = $("#lesson-action");
   action.replaceChildren();
 
   if (topic.concept) {
@@ -460,37 +919,38 @@ function renderLesson(topic: TopicDetail): void {
   }
 }
 
-// ---------- Survey (existing) ----------
+async function handleRecall(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  if (!activeConcept) return;
+  const answerEl = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+  const errorEl = $("#recall-error");
+  const answer = answerEl?.value.trim() ?? "";
 
-function handleSurvey(): void {
-  const topics = Array.from(
-    document.querySelectorAll<HTMLInputElement>('input[name="survey-topic"]:checked'),
-  ).map((el) => el.value);
-  const level = document.querySelector<HTMLInputElement>('input[name="survey-level"]:checked')?.value;
-  const errorEl = $("survey-error");
-  const resultEl = $("survey-result");
+  try {
+    const outcome = await api<AttemptOutcome>(
+      `/concepts/${encodeURIComponent(activeConcept.concept.id)}/attempts`,
+      { method: "POST", body: JSON.stringify({ answer }) },
+    );
 
-  if (topics.length === 0 || !level) {
+    $("#recall-result").hidden = false;
+    errorEl.hidden = true;
+    $("#recall-score").textContent = outcome.record.passed
+      ? `Lolos — skor ${outcome.record.score}/100`
+      : `Belum lolos — skor ${outcome.record.score}/100`;
+    const stateEl = $("#recall-state");
+    stateEl.textContent = STATE_LABELS[outcome.state] ?? outcome.state;
+    $("#recall-next").textContent = outcome.next
+      ? `Berikutnya: ${outcome.next.title}.`
+      : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun.";
+
+    if (answerEl) answerEl.value = "";
+    await refreshTracks();
+    if (activeTrackId) await openTrack(activeTrackId, false);
+    await loadDashboard(); // Update stats
+  } catch (error) {
     errorEl.hidden = false;
-    errorEl.textContent = "Pilih minimal satu topik dan satu tingkat dulu ya.";
-    resultEl.textContent = "";
-    return;
+    errorEl.textContent = (error as Error).message;
   }
-
-  errorEl.hidden = true;
-  const firstTopic = topics[0];
-  const goalText = `${level} — fokus: ${topics.join(", ")}`;
-  resultEl.textContent = `Tersimpan. Jalurmu dimulai dari: ${firstTopic} (${level}). Lengkapi tujuan di bawah lalu mulai langkah pertamamu.`;
-
-  const input = document.getElementById("goal-input") as HTMLInputElement | null;
-  if (input) input.value = goalText;
-
-  document
-    .querySelectorAll<HTMLInputElement>('input[name="survey-topic"], input[name="survey-level"]')
-    .forEach((el) => {
-      el.disabled = true;
-    });
-  ($("survey-submit") as HTMLButtonElement).disabled = true;
 }
 
 function initReveal(): void {
@@ -513,112 +973,69 @@ function initReveal(): void {
   panels.forEach((p) => observer.observe(p));
 }
 
-// ---------- Health / notices ----------
-
-async function checkHealth(): Promise<void> {
-  // Silent by design: health only surfaces when something is actually wrong.
-  try {
-    const health = await api<{ status: string }>("/health");
-    if (health.status !== "ok") {
-      showNotice("Server sedang bermasalah. Coba muat ulang sebentar lagi.");
-    }
-  } catch {
-    showNotice("Tidak bisa terhubung ke server. Periksa koneksimu, lalu muat ulang halaman.");
-  }
-}
-
-function showNotice(message: string): void {
-  const list = $("concept-list");
-  list.replaceChildren();
-  const li = document.createElement("li");
-  li.className = "hint";
-  li.setAttribute("role", "alert");
-  li.textContent = message;
-  list.append(li);
-}
-
-// ---------- Goal / recall submit ----------
-
-async function handleGoal(event: SubmitEvent): Promise<void> {
-  event.preventDefault();
-  const input = document.getElementById("goal-input") as HTMLInputElement | null;
-  const message = $("goal-message");
-  const objective = input?.value.trim() ?? "";
-  try {
-    const outcome = await api<{ objective: string; next: Concept | null }>(
-      `/goal?user=${encodeURIComponent(USER_ID)}`,
-      { method: "POST", body: JSON.stringify({ objective }) },
-    );
-    message.textContent = outcome.next
-      ? `Tujuan tersimpan. Mulai dari konsep: ${outcome.next.title}.`
-      : "Tujuan tersimpan. Semua konsep awal sudah dikuasai.";
-  } catch (error) {
-    message.textContent = `Gagal menyimpan tujuan: ${(error as Error).message}`;
-  }
-}
-
-async function handleRecall(event: SubmitEvent): Promise<void> {
-  event.preventDefault();
-  if (!activeConcept) return;
-  const answerEl = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
-  const errorEl = $("recall-error");
-  const answer = answerEl?.value.trim() ?? "";
-
-  try {
-    const outcome = await api<AttemptOutcome>(
-      `/concepts/${encodeURIComponent(activeConcept.concept.id)}/attempts?user=${encodeURIComponent(USER_ID)}`,
-      { method: "POST", body: JSON.stringify({ answer }) },
-    );
-
-    $("recall-result").hidden = false;
-    errorEl.hidden = true;
-    $("recall-score").textContent = outcome.record.passed
-      ? `Lolos — skor ${outcome.record.score}/100`
-      : `Belum lolos — skor ${outcome.record.score}/100`;
-    const stateEl = $("recall-state");
-    stateEl.textContent = STATE_LABELS[outcome.state] ?? outcome.state;
-    $("recall-next").textContent = outcome.next
-      ? `Berikutnya: ${outcome.next.title}.`
-      : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun.";
-
-    if (answerEl) answerEl.value = "";
-    await refreshTracks();
-    if (activeTrackId) await openTrack(activeTrackId, false);
-  } catch (error) {
-    errorEl.hidden = false;
-    errorEl.textContent = (error as Error).message;
-  }
-}
-
-function init(): void {
+// ===== Init =====
+async function init(): Promise<void> {
   initReveal();
-  $("survey-submit").addEventListener("click", handleSurvey);
-  $("goal-form").addEventListener("submit", (e) => void handleGoal(e as SubmitEvent));
-  $("recall-form").addEventListener("submit", (e) => void handleRecall(e as SubmitEvent));
-  $("recall-again").addEventListener("click", () => {
+
+  // Topic page
+  renderTopics();
+  $("#topic-next").addEventListener("click", handleTopicNext);
+
+  // Level page
+  $("#level-next").addEventListener("click", handleLevelNext);
+  $("#level-back").addEventListener("click", handleLevelBack);
+
+  // Auth page
+  $("#login-form").addEventListener("submit", handleLogin);
+  $("#register-form").addEventListener("submit", handleRegister);
+  $("#auth-toggle").addEventListener("click", () => toggleAuthMode($("#login-form").classList.contains("hidden")));
+  $("#auth-back").addEventListener("click", handleAuthBack);
+
+  // Dashboard
+  $("#logout-btn").addEventListener("click", logout);
+
+  // Recall
+  $("#recall-form").addEventListener("submit", handleRecall);
+  $("#recall-again").addEventListener("click", () => {
     const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
     answer?.focus();
   });
-  $("map-back").addEventListener("click", () => {
-    $("map-panel").hidden = true;
-    $("lesson-panel").hidden = true;
-    document.getElementById("tracks-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#map-back").addEventListener("click", () => {
+    $("#map-panel").hidden = true;
+    $("#lesson-panel").hidden = true;
+    $("#tracks-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  void checkHealth();
-  refreshTracks().catch((error: unknown) => {
-    showNotice(`Gagal memuat jalur: ${(error as Error).message}`);
-  });
+  // Check for existing session
+  const hasSession = await loadSession();
+  if (hasSession && currentUser) {
+    // User logged in, go to dashboard
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    await loadDashboard();
+  } else {
+    // Check if survey data exists in localStorage
+    const savedTopics = localStorage.getItem("domain_selected_topics");
+    const savedLevel = localStorage.getItem("domain_selected_level");
+    if (savedTopics) {
+      selectedTopics = JSON.parse(savedTopics);
+      renderTopics(); // Re-render with selections
+      if (savedLevel) {
+        selectedLevel = savedLevel;
+        renderLevels(); // Will be shown when navigating
+      }
+    }
+    // Start at topic page
+    showPage("page-topic");
+    updateProgressDots(1);
+  }
+
+  // PWA
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
 }
 
 init();
-
-// PWA: cache the app shell so Domain installs to the home screen and opens
-// instantly on the phone. API traffic is excluded in sw.js.
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* offline support is a progressive enhancement, not a requirement */
-    });
-  });
-}

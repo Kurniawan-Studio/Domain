@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 /// One graded node of a learning competency map (see docs/specs/learning-engine.md).
 #[derive(Debug, Clone, Serialize)]
@@ -42,6 +43,7 @@ impl KnowledgeState {
 /// rubric in `learning`); AI grading is not used as mastery evidence.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttemptRecord {
+    pub user_id: uuid::Uuid,
     pub concept_id: String,
     pub question: String,
     pub answer: String,
@@ -53,6 +55,7 @@ pub struct AttemptRecord {
 /// Per-user, per-concept progress derived from attempts.
 #[derive(Debug, Clone)]
 pub struct ConceptProgress {
+    pub concept_id: String,
     pub state: KnowledgeState,
     pub attempts: u32,
     pub passes: u32,
@@ -63,6 +66,7 @@ pub struct ConceptProgress {
 impl Default for ConceptProgress {
     fn default() -> Self {
         Self {
+            concept_id: String::new(),
             state: KnowledgeState::NotStarted,
             attempts: 0,
             passes: 0,
@@ -70,4 +74,25 @@ impl Default for ConceptProgress {
             last_evaluated_at: 0,
         }
     }
+}
+
+/// User learning goal
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct UserGoal {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub objective: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// User selected track
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct UserTrack {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub track_id: String,
+    pub selected_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
 }

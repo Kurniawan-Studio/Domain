@@ -1,0 +1,266 @@
+version: '3.8'
+
+services:
+  # PostgreSQL (Shared - Neon compatible)
+  postgres:
+    image: postgres:16-alpine
+    container_name: domain-postgres
+    environment:
+      POSTGRES_DB: domain
+      POSTGRES_USER: domain
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-domain_secret_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U domain -d domain"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - domain-network
+
+  # Redis (for SignalR, Hangfire, caching, rate limiting)
+  redis:
+    image: redis:7-alpine
+    container_name: domain-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - domain-network
+
+  # Elasticsearch (for search)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    container_name: domain-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - domain-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # Meilisearch (lighter search alternative)
+  meilisearch:
+    image: getmeili/meilisearch:v1.11
+    container_name: domain-meilisearch
+    environment:
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY:-meili_master_key_change_me}
+    volumes:
+      - meilisearch_data:/meili_data
+    ports:
+      - "7700:7700"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:7700/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - domain-network
+
+  # API Gateway (YARP) - Single entry point
+  gateway:
+    build:
+      context: ./csharp/Domain.Api.Gateway
+      dockerfile: Dockerfile
+    container_name: domain-gateway
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-domain_secret_change_me}
+      - REDIS_CONNECTION=redis:6379
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - MEILISEARCH_URL=http://meilisearch:7700
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY:-meili_master_key_change_me}
+      - JWT_SECRET=${JWT_SECRET:-gateway-shared-secret-change-in-production-min-32-chars-long}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - domain-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Rust API (Primary - Core Learning Engine)
+  rust-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+    container_name: domain-rust-api
+    environment:
+      DATABASE_URL: postgresql://domain:domain_secret_change_me@postgres:5432/domain?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-rust-super-secret-key-change-in-production-min-32-chars}
+      JWT_ISSUER: domain-api
+      JWT_AUDIENCE: domain-app
+      RUST_LOG: info
+      RATE_LIMIT_REQUESTS: "120"
+      RATE_LIMIT_WINDOW_SECS: "60"
+    # Not exposed directly - accessed via gateway
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - domain-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  # C# ASP.NET Core (AI, Realtime, Jobs, Integrations, Search)
+  csharp-api:
+    build:
+      context: ./csharp/Domain.Api
+      dockerfile: Dockerfile
+    container_name: domain-csharp-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=domain;Username=domain;Password=domain_secret_change_me"
+      Jwt__Secret: ${JWT_SECRET:-csharp-super-secret-key-change-in-production-min-32-chars-long}
+      Jwt__Issuer: domain-api
+      Jwt__Audience: domain-app
+      ConnectionStrings__Redis: redis:6379
+      Elasticsearch__Url: http://elasticsearch:9200
+      Meilisearch__Url: http://meilisearch:7700
+      Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-meili_master_key_change_me}
+      AI__ApiKey: ${AI_API_KEY}
+      AI__BaseUrl: ${AI_BASE_URL}
+      GitHub__AppId: ${GITHUB_APP_ID}
+      GitHub__PrivateKey: ${GITHUB_PRIVATE_KEY}
+      GitHub__WebhookSecret: ${GITHUB_WEBHOOK_SECRET}
+      GitHub__ClientId: ${GITHUB_CLIENT_ID}
+      GitHub__ClientSecret: ${GITHUB_CLIENT_SECRET}
+      Vercel__ClientId: ${VERCEL_CLIENT_ID}
+      Vercel__ClientSecret: ${VERCEL_CLIENT_SECRET}
+      Slack__ClientId: ${SLACK_CLIENT_ID}
+      Slack__ClientSecret: ${SLACK_CLIENT_SECRET}
+      Encryption__Key: ${ENCRYPTION_KEY}
+      Encryption__IV: ${ENCRYPTION_IV}
+      Hangfire__ConnectionString: Host=postgres;Database=domain;Username=domain;Password=domain_secret_change_me
+    # Not exposed directly - accessed via gateway
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    networks:
+      - domain-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Laravel PHP Backend
+  laravel-api:
+    build:
+      context: ./laravel
+      dockerfile: Dockerfile
+    container_name: domain-laravel-api
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8083
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: domain
+      DB_USERNAME: domain
+      DB_PASSWORD: domain_secret_change_me
+      JWT_SECRET: ${JWT_SECRET:-laravel-super-secret-key-change-in-production-min-32-chars}
+      JWT_TTL: "15"
+      JWT_REFRESH_TTL: "43200"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MEILISEARCH_HOST: meilisearch
+      MEILISEARCH_KEY: ${MEILI_MASTER_KEY:-meili_master_key_change_me}
+    # Not exposed directly - accessed via gateway
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    networks:
+      - domain-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  # Frontend (Vite dev server for development)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: domain-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./src:/app/src
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./package.json:/app/package.json
+      - ./tsconfig.json:/app/tsconfig.json
+    environment:
+      VITE_API_URL: http://localhost:8080
+    networks:
+      - domain-network
+    profiles:
+      - dev
+
+volumes:
+  postgres_data:
+  redis_data:
+  elasticsearch_data:
+  meilisearch_data:
+
+networks:
+  domain-network:
+    driver: bridge
