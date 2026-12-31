@@ -228,8 +228,10 @@ let refreshToken: string | null = null;
 
 // ===== DOM Helpers =====
 function $(id: string): HTMLElement {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`#${id} not found`);
+  // Call sites pass CSS-style "#topic-grid"; getElementById needs the bare
+  // id. Accept both forms so a lookup can never silently miss.
+  const el = document.getElementById(id.replace(/^#/, ""));
+  if (!el) throw new Error(`#${id.replace(/^#/, "")} not found`);
   return el;
 }
 
@@ -1320,4 +1322,12 @@ async function init(): Promise<void> {
   }
 }
 
-init();
+init().catch((error) => {
+  // Never leave a dead static page: surface the failure where the user is.
+  console.error("init failed", error);
+  const el = document.getElementById("topic-error");
+  if (el) {
+    el.hidden = false;
+    el.textContent = `Gagal memuat halaman: ${(error as Error).message}. Muat ulang halaman ya.`;
+  }
+});
