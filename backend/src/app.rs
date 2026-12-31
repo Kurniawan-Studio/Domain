@@ -105,12 +105,6 @@ fn engine_error(error: EngineError) -> ApiError {
                 "terjadi kesalahan pada server",
             )
         }
-        // Defensive catch‑all: any future EngineError variant will still return
-        // a 500 instead of panicking, following the “fail‑safe” principle.
-        _ => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "kesalahan yang tidak dikenal",
-        ),
     }
 }
 

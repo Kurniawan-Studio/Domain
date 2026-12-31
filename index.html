@@ -252,6 +252,7 @@
             <div class="row between">
               <h2 id="lesson-title">Materi</h2>
               <span class="hint" id="lesson-chapter"></span>
+              <button type="button" class="mini-btn" id="lesson-back">← Ringkasan</button>
             </div>
             <p id="lesson-brief" class="lesson-brief"></p>
             <p class="label" style="margin-bottom: 6px">Yang akan dipelajari di topik ini</p>
@@ -274,7 +275,10 @@
           </section>
 
           <section class="panel dashboard-subpanel" id="recall-panel" aria-labelledby="recall-title" hidden>
-            <h2 id="recall-title">Active Recall</h2>
+            <div class="row between">
+              <h2 id="recall-title">Active Recall</h2>
+              <button type="button" class="mini-btn" id="recall-exit">← Keluar ke Ringkasan</button>
+            </div>
             <p id="recall-question" class="question"></p>
             <form id="recall-form">
               <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
@@ -300,7 +304,7 @@
       </main>
 
       <footer class="footer" id="footer" hidden>
-        <p>Domain v0.1.0 — Web Developer track. Kemajuan diukur dari bukti pemahaman, bukan jumlah halaman dibuka.</p>
+        <p>Trust The Process.</p>
       </footer>
     </div>
 

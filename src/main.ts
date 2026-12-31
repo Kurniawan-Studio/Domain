@@ -206,7 +206,8 @@ const TOPICS = [
   { id: "html", label: "HTML untuk Halaman Web", desc: "Semantik, Struktur, Form" },
   { id: "css", label: "CSS & Tampilan Responsif", desc: "Flexbox, Grid, Media Query" },
   { id: "javascript", label: "JavaScript & DOM", desc: "ES6+, Event Loop, Async" },
-  { id: "backend", label: "Backend, API & Database", desc: "REST, SQL, Auth, Deploy" },
+  { id: "backend", label: "Backend Developer", desc: "REST, SQL, Auth, Deploy" },
+  { id: "ai-engineering", label: "AI Engineering", desc: "LLM, RAG, Agents, LLMOps" },
 ];
 
 const LEVELS = [
@@ -1341,6 +1342,31 @@ async function init(): Promise<void> {
     const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
     answer?.focus();
   });
+  $("#brand-link").addEventListener("click", (e) => {
+    e.preventDefault();
+    if (currentUser) {
+      closeOpenOverlays();
+      $("#map-panel").hidden = true;
+      $("#lesson-panel").hidden = true;
+      $("#recall-panel").hidden = true;
+      showPage("page-dashboard");
+      updateProgressDots(4);
+      $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  // Exit from lesson/recall subpanels back to the dashboard summary
+  // (forgiving a misclick deep inside a topic).
+  const exitToSummary = () => {
+    $("#lesson-panel").hidden = true;
+    $("#recall-panel").hidden = true;
+    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  $("#lesson-back").addEventListener("click", exitToSummary);
+  $("#recall-exit").addEventListener("click", exitToSummary);
+
   $("#map-back").addEventListener("click", () => {
     $("#map-panel").hidden = true;
     $("#lesson-panel").hidden = true;
