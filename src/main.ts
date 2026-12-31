@@ -902,10 +902,17 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
   const wrap = $("#dashboard-tracks");
   wrap.replaceChildren();
   tracks.forEach((track) => {
-    const card = document.createElement("button");
-    card.type = "button";
+    // A div (not a nested-button-invalid <button>) so the selected card can
+    // host its own "Batalkan Jalur" button.
+    const card = document.createElement("div");
     card.className = `track-card${track.selected ? " is-selected" : ""}${!track.ready ? " locked" : ""}`;
-    card.disabled = !track.ready;
+    if (track.ready) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", track.selected ? `Buka peta ${track.title}` : `Pilih jalur ${track.title}`);
+    } else {
+      card.setAttribute("aria-disabled", "true");
+    }
 
     const head = document.createElement("div");
     head.className = "track-head";
@@ -936,9 +943,49 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
     progressTrack.append(fill);
 
     card.append(head, sub, meta, progressTrack);
-    card.addEventListener("click", () => selectTrack(track.id));
+
+    if (track.selected) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "mini-btn danger-btn";
+      cancelBtn.textContent = "Batalkan Jalur";
+      cancelBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const ok = window.confirm(
+          `Batalkan jalur "${track.title}"?\n\nProgres belajarmu (jawaban, skor, dan jadwal tinjauan) tetap disimpan dan bisa dilanjutkan kapan saja.`,
+        );
+        if (ok) void cancelTrack(track.id);
+      });
+      card.appendChild(cancelBtn);
+    }
+
+    if (track.ready) {
+      card.addEventListener("click", () => selectTrack(track.id));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          void selectTrack(track.id);
+        }
+      });
+    }
     wrap.appendChild(card);
   });
+}
+
+async function cancelTrack(trackId: string): Promise<void> {
+  try {
+    await api(`/tracks/${encodeURIComponent(trackId)}/select`, { method: "DELETE" });
+    activeTrackId = null;
+    activeConcept = null;
+    closeOpenOverlays();
+    $("#map-panel").hidden = true;
+    $("#lesson-panel").hidden = true;
+    $("#recall-panel").hidden = true;
+    await loadDashboard();
+    showToast("Jalur dibatalkan. Progresmu tetap disimpan.", "success");
+  } catch (error) {
+    showToast(`Gagal membatalkan jalur: ${(error as Error).message}`, "error");
+  }
 }
 
 async function selectTrack(trackId: string): Promise<void> {

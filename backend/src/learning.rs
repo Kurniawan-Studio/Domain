@@ -1133,6 +1133,24 @@ impl LearningEngine {
         })
     }
 
+    /// Cancel the active track selection. Progress (concept states,
+    /// attempts, SM-2 schedules) is preserved in its own tables; only
+    /// the `user_tracks` selection row is removed.
+    pub async fn cancel_track(
+        &self,
+        user_id: uuid::Uuid,
+        track_id: &str,
+    ) -> Result<TrackSummary, EngineError> {
+        crate::catalog::find_track(track_id)
+            .ok_or_else(|| EngineError::NotFound(format!("track '{track_id}' not found")))?;
+        self.repo.delete_track(user_id, track_id).await?;
+        self.list_tracks(user_id)
+            .await?
+            .into_iter()
+            .find(|t| t.id == track_id)
+            .ok_or_else(|| EngineError::NotFound(format!("track '{track_id}' not found")))
+    }
+
     pub async fn get_concept(
         &self,
         user_id: uuid::Uuid,

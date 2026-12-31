@@ -310,6 +310,19 @@ impl PostgresRepo {
         Ok(())
     }
 
+    /// Remove only the track selection. Concept progress rows are
+    /// deliberately untouched: re-selecting the track resumes exactly
+    /// where the learner left off.
+    pub async fn delete_track(&self, user_id: Uuid, track_id: &str) -> Result<(), EngineError> {
+        sqlx::query("DELETE FROM user_tracks WHERE user_id = $1 AND track_id = $2")
+            .bind(user_id)
+            .bind(track_id)
+            .execute(&self.pool)
+            .await
+            .map_err(EngineError::from)?;
+        Ok(())
+    }
+
     pub async fn get_track(&self, user_id: Uuid) -> Result<Option<String>, EngineError> {
         let row = sqlx::query("SELECT track_id FROM user_tracks WHERE user_id = $1")
             .bind(user_id)

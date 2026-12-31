@@ -33,7 +33,10 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/concepts/{id}/introduce", post(introduce))
         .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
         .route("/api/v1/goal", post(set_goal))
-        .route("/api/v1/tracks/{track}/select", post(select_track))
+        .route(
+            "/api/v1/tracks/{track}/select",
+            post(select_track).delete(cancel_track),
+        )
         .route("/api/v1/progress", get(progress))
         .route("/api/v1/reviews/due", get(due_reviews))
         .route("/api/v1/reviews/upcoming", get(upcoming_reviews))
@@ -55,7 +58,10 @@ pub fn learning_router(state: AppState) -> Router {
             .route("/api/v1/concepts/{id}/introduce", post(introduce))
             .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
             .route("/api/v1/goal", post(set_goal))
-            .route("/api/v1/tracks/{track}/select", post(select_track))
+            .route(
+                "/api/v1/tracks/{track}/select",
+                post(select_track).delete(cancel_track),
+            )
             .route("/api/v1/progress", get(progress))
             .route("/api/v1/reviews/due", get(due_reviews))
             .route("/api/v1/reviews/upcoming", get(upcoming_reviews))
@@ -256,6 +262,21 @@ async fn select_track(
     let uid = user_id(&headers, &query)?;
     let _ = body.track;
     match state.engine.select_track(uid, &track).await {
+        Ok(summary) => Ok(Json(
+            serde_json::to_value(summary).unwrap_or(serde_json::Value::Null),
+        )),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+async fn cancel_track(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(track): Path<String>,
+    Query(query): Query<UserQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let uid = user_id(&headers, &query)?;
+    match state.engine.cancel_track(uid, &track).await {
         Ok(summary) => Ok(Json(
             serde_json::to_value(summary).unwrap_or(serde_json::Value::Null),
         )),

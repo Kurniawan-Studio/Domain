@@ -819,6 +819,16 @@ fieldset.survey-group > legend {
   cursor: not-allowed;
 }
 
+.danger-btn {
+  margin-top: 10px;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.danger-btn:hover:not(:disabled) {
+  background: rgb(180 35 47 / 8%);
+}
+
 .track-head {
   display: flex;
   align-items: center;
