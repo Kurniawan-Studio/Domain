@@ -1139,8 +1139,68 @@ fieldset.survey-group > legend {
   margin-top: 18px;
 }
 
+/* Dashboard menu to dedicated pages */
+.dash-menu {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.05s ease;
+}
+
+.dash-menu-item:hover {
+  border-color: var(--green);
+}
+
+.dash-menu-item:active {
+  transform: scale(0.99);
+}
+
+.dash-menu-text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dash-menu-title {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.dash-menu-sub {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.dash-menu-arrow {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 22px;
+  line-height: 1;
+}
+
 /* Result page */
-.result-heading {
+.result-heading,
+.page-heading {
   margin: 6px 0 14px;
   font-size: clamp(22px, 5vw, 28px);
   font-weight: 800;

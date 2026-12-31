@@ -421,7 +421,10 @@ type PageId =
   | "page-map"
   | "page-lesson"
   | "page-recall"
-  | "page-result";
+  | "page-result"
+  | "page-tracks"
+  | "page-reviews"
+  | "page-coach";
 
 function showPage(pageId: PageId): void {
   const pages = [
@@ -433,6 +436,9 @@ function showPage(pageId: PageId): void {
     "page-lesson",
     "page-recall",
     "page-result",
+    "page-tracks",
+    "page-reviews",
+    "page-coach",
   ] as PageId[];
   pages.forEach((id) => {
     const el = $(id);
@@ -801,6 +807,9 @@ async function loadDashboard(): Promise<void> {
 
   const dueCount = reviewsRes.status === "fulfilled" ? reviewsRes.value.count : 0;
   lastDueCount = dueCount;
+  const reviewsBadge = $("#reviews-menu-count");
+  reviewsBadge.hidden = dueCount === 0;
+  reviewsBadge.textContent = String(dueCount);
   if (reviewsRes.status === "fulfilled") {
     renderDueReviews(reviewsRes.value.reviews);
   } else {
@@ -1559,11 +1568,28 @@ async function init(): Promise<void> {
 
   // Recall
   $("#recall-form").addEventListener("submit", handleRecall);
+  $("#tracks-menu-btn").addEventListener("click", () => {
+    showPage("page-tracks");
+    updateProgressDots(4);
+  });
+  $("#reviews-menu-btn").addEventListener("click", () => {
+    showPage("page-reviews");
+    updateProgressDots(4);
+  });
+  $("#coach-menu-btn").addEventListener("click", () => {
+    showPage("page-coach");
+    updateProgressDots(4);
+  });
+  for (const backId of ["tracks-back", "reviews-back", "coach-back"]) {
+    $(`#${backId}`).addEventListener("click", () => {
+      showPage("page-dashboard");
+      updateProgressDots(4);
+    });
+  }
   $("#finish-session-btn").addEventListener("click", showSessionResult);
   $("#result-home-btn").addEventListener("click", () => {
     showPage("page-dashboard");
     updateProgressDots(4);
-    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("#result-retry-btn").addEventListener("click", () => {
     if (activeConcept) openRecall(activeConcept);
@@ -1614,7 +1640,6 @@ async function init(): Promise<void> {
       closeOpenOverlays();
       showPage("page-dashboard");
       updateProgressDots(4);
-      $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1625,15 +1650,13 @@ async function init(): Promise<void> {
   const exitToSummary = () => {
     showPage("page-dashboard");
     updateProgressDots(4);
-    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   $("#lesson-back").addEventListener("click", exitToSummary);
   $("#recall-exit").addEventListener("click", exitToSummary);
 
   $("#map-back").addEventListener("click", () => {
-    showPage("page-dashboard");
+    showPage("page-tracks");
     updateProgressDots(4);
-    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   // Check for existing session
