@@ -81,6 +81,7 @@ pub fn learning_router(state: AppState) -> Router {
 /// Health-only router for the Vercel `api/health.rs` entrypoint.
 pub fn health_router(state: AppState) -> Router {
     // Health endpoint should not be rate limited - it's a health check
+    // State is required for router but health check doesn't use database
     Router::new()
         .route("/api/v1/health", get(health))
         .with_state(state)
