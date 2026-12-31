@@ -29,8 +29,9 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON refresh_tokens(token);
--- Partial index with NOW() not allowed (must be IMMUTABLE) - removed
--- CREATE INDEX IF NOT EXISTS idx_refresh_tokens_active ON refresh_tokens(user_id) WHERE revoked_at IS NULL AND expires_at > NOW();
+-- Partial index for active refresh tokens (no NOW() since it's not immutable).
+-- Use a scheduled cleanup job or application-level filtering instead.
+-- CREATE INDEX IF NOT EXISTS idx_refresh_tokens_active ON refresh_tokens(user_id) WHERE revoked_at IS NULL;
 
 -- 3. CONCEPT PROGRESS (with enum handling)
 DO $$ BEGIN
