@@ -93,8 +93,8 @@
             <h1>Sejauh mana<br />kemampuanmu sekarang?</h1>
           </div>
 
-          <p class="hint" style="margin-bottom: 16px; text-align: center;">
-            Jawaban ini menentukan titik mulai jalur belajarmu — tidak terlalu mudah, tidak terlalu sulit.
+          <p class="hint" style="margin-bottom: 10px; text-align: center;">
+            Menentukan titik mulai jalur belajarmu.
           </p>
 
           <button type="button" class="menu-trigger" id="level-menu-btn" aria-haspopup="dialog" aria-controls="level-overlay">
@@ -138,17 +138,12 @@
           </div>
 
           <div class="hero" id="hero-section-auth">
-            <span class="eyebrow">Masuk ke Domain</span>
+            <span class="eyebrow" id="auth-eyebrow">Masuk ke Domain</span>
             <h1>Simpan progresmu<br />selamanya.</h1>
           </div>
 
-          <p class="hint" style="margin-bottom: 10px; text-align: center;">
-            Data tersimpan di Neon (PostgreSQL). Kamu tidak perlu login ulang setiap buka aplikasi.
-          </p>
-
           <!-- Login Form -->
           <form id="login-form" class="auth-form">
-            <h3 style="margin: 0 0 8px; font-size: 15px; font-weight: 700;">Masuk</h3>
             <div class="row">
               <label class="label" for="login-email">Email</label>
             </div>
@@ -161,14 +156,8 @@
             <button type="submit" class="btn btn-block">Masuk</button>
           </form>
 
-          <div style="text-align: center; margin: 12px 0; position: relative;">
-            <span style="background: var(--bg); padding: 0 16px; color: var(--muted); font-size: 13px;">atau</span>
-            <hr style="position: absolute; top: 50%; left: 0; right: 0; border: none; border-top: 1px solid var(--border); margin: 0;">
-          </div>
-
           <!-- Register Form -->
           <form id="register-form" class="auth-form hidden">
-            <h3 style="margin: 0 0 8px; font-size: 15px; font-weight: 700;">Daftar</h3>
             <div class="row">
               <label class="label" for="register-name">Nama</label>
             </div>

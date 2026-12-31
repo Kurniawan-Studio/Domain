@@ -611,6 +611,7 @@ function toggleAuthMode(showRegister: boolean): void {
   $("#register-form").classList.toggle("hidden", !showRegister);
   $("#auth-toggle-text").textContent = showRegister ? "Sudah punya akun? " : "Belum punya akun? ";
   ($("#auth-toggle") as HTMLElement).textContent = showRegister ? "Masuk di sini" : "Daftar di sini";
+  $("#auth-eyebrow").textContent = showRegister ? "Buat Akun Baru" : "Masuk ke Domain";
   $("#login-error").hidden = true;
   $("#register-error").hidden = true;
 }

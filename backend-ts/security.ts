@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { accessTokenTtlMinutes, jwtSecret } from './db';
-import { adminEmails } from './validation';
+import { accessTokenTtlMinutes, jwtSecret } from './db.js';
+import { adminEmails } from './validation.js';
 
 declare const process: { env: Record<string, string | undefined> };
 

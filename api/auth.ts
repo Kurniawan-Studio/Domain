@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { getPool } from '../backend-ts/db';
+import { getPool } from '../backend-ts/db.js';
 import {
   DUMMY_PASSWORD_HASH,
   type RequestLike,
@@ -19,8 +19,8 @@ import {
   signJwt,
   verifyJwt,
   verifyPassword,
-} from '../backend-ts/security';
-import { enforceRateLimit } from '../backend-ts/rate-limit';
+} from '../backend-ts/security.js';
+import { enforceRateLimit } from '../backend-ts/rate-limit.js';
 import {
   isUuid,
   validateEmail,
@@ -28,7 +28,7 @@ import {
   validateName,
   validatePassword,
   validateTopics,
-} from '../backend-ts/validation';
+} from '../backend-ts/validation.js';
 
 declare const console: { error: (...args: unknown[]) => void };
 
@@ -383,10 +383,9 @@ async function handleVerify(req: RequestLike, res: ResponseLike, method: string)
 }
 
 export default async function handler(req: RequestLike, res: ResponseLike): Promise<void> {
-  const action = actionFromRequest(req);
-  const method = (req.method || 'GET').toUpperCase();
-
   try {
+    const action = actionFromRequest(req);
+    const method = (req.method || 'GET').toUpperCase();
     switch (action) {
       case 'register':
         return await handleRegister(req, res, method);

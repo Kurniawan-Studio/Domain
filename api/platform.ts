@@ -1,4 +1,4 @@
-import { getPool } from '../backend-ts/db';
+import { getPool } from '../backend-ts/db.js';
 import {
   type RequestLike,
   type ResponseLike,
@@ -7,8 +7,8 @@ import {
   isAdminEmail,
   json,
   queryValue,
-} from '../backend-ts/security';
-import { isUuid } from '../backend-ts/validation';
+} from '../backend-ts/security.js';
+import { isUuid } from '../backend-ts/validation.js';
 
 declare const console: { error: (...args: unknown[]) => void };
 
@@ -260,11 +260,10 @@ async function userDetail(req: RequestLike, res: ResponseLike, idParam?: string)
 }
 
 export default async function handler(req: RequestLike, res: ResponseLike): Promise<void> {
-  const { action, id } = resolvePlatformTarget(req);
-  const method = (req.method || 'GET').toUpperCase();
-  if (method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
-
   try {
+    const { action, id } = resolvePlatformTarget(req);
+    const method = (req.method || 'GET').toUpperCase();
+    if (method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     switch (action) {

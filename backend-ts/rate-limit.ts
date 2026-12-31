@@ -1,5 +1,5 @@
-import { getPool } from './db';
-import { type RequestLike, type ResponseLike, clientKey } from './security';
+import { getPool } from './db.js';
+import { type RequestLike, type ResponseLike, clientKey } from './security.js';
 
 declare const console: { error: (...args: unknown[]) => void };
 
