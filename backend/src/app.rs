@@ -2,7 +2,12 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
+    middleware,
     routing::{get, post},
+};
+use tower_http::{
+    limit::RequestBodyLimitLayer,
+    timeout::TimeoutLayer,
 };
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
@@ -13,7 +18,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     learning::{EngineError, GoalRequest},
-    security::{self, RateLimiter},
+    security::{self, RateLimiter, MAX_BODY_BYTES, REQUEST_TIMEOUT, security_headers},
 };
 
 type HmacSha256 = Hmac<Sha256>;
@@ -75,12 +80,16 @@ pub fn learning_router(state: AppState) -> Router {
 
 /// Health-only router for the Vercel `api/health.rs` entrypoint.
 pub fn health_router(state: AppState) -> Router {
-    security::apply_security_layers(
-        Router::new()
-            .route("/api/v1/health", get(health))
-            .with_state(state),
-        RateLimiter::from_env(),
-    )
+    // Health endpoint should not be rate limited - it's a health check
+    Router::new()
+        .route("/api/v1/health", get(health))
+        .with_state(state)
+        .layer(RequestBodyLimitLayer::new(MAX_BODY_BYTES))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::GATEWAY_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        .layer(axum::middleware::from_fn(security_headers))
 }
 
 #[derive(Debug, Deserialize)]
