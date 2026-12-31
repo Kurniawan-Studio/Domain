@@ -302,7 +302,7 @@ textarea {
 
 .label {
   display: block;
-  margin-bottom: 7px;
+  margin-bottom: 4px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
@@ -486,12 +486,11 @@ fieldset.survey-group > legend {
 }
 #page-topic:not([hidden]),
 #page-level:not([hidden]) {
-  flex: 1;
   min-height: 0;
   margin-top: 12px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
 }
 #page-level #level-back {
   align-self: center;
@@ -655,8 +654,21 @@ fieldset.survey-group > legend {
 /* Auth forms */
 .auth-form {
   display: grid;
-  gap: 16px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+#page-auth .hero {
+  padding: 12px 2px 2px;
+}
+#page-auth .hero h1 {
+  font-size: clamp(24px, 6vw, 30px);
+}
+#page-auth .eyebrow {
+  margin-bottom: 8px;
+}
+#page-auth .page-indicator {
+  margin-bottom: 10px;
 }
 
 .auth-form .row {
@@ -665,7 +677,7 @@ fieldset.survey-group > legend {
 
 .auth-link {
   text-align: center;
-  margin-top: 16px;
+  margin-top: 10px;
   color: var(--muted);
   font-size: 14px;
 }

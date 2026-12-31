@@ -1324,7 +1324,11 @@ async function init(): Promise<void> {
   // Auth page
   $("#login-form").addEventListener("submit", handleLogin);
   $("#register-form").addEventListener("submit", handleRegister);
-  $("#auth-toggle").addEventListener("click", () => toggleAuthMode($("#login-form").classList.contains("hidden")));
+  // Next mode is the opposite of what is currently visible: if the login
+  // form is showing, switch to register (and vice versa).
+  $("#auth-toggle").addEventListener("click", () =>
+    toggleAuthMode(!$("#login-form").classList.contains("hidden")),
+  );
   $("#auth-back").addEventListener("click", handleAuthBack);
 
   // Dashboard
