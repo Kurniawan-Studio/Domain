@@ -227,7 +227,7 @@ impl PostgresRepo {
             .bind(attempt.answer.clone())
             .bind(attempt.score as i32)
             .bind(attempt.passed)
-            .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(Utc::now))
+            .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(|| Utc::now()))
             .execute(&self.pool)
             .await
             .map_err(EngineError::from)?;

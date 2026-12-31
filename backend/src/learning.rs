@@ -876,26 +876,28 @@ impl LearningEngine {
         }
     }
 
-    fn chapter_ready(user: &UserProgress, track: &TrackDef, chapter_idx: usize) -> bool {
+    fn chapter_ready(user: &UserProgress, track: &TrackDef, chapter_idx: usize) -> Result<bool, EngineError> {
         if chapter_idx == 0 {
-            return true;
+            return Ok(true);
         }
-        track.chapters[..chapter_idx]
+        for prev in track.chapters[..chapter_idx]
             .iter()
             .filter(|c| c.topics.iter().any(|t| Self::graded_topic(c, t).is_some()))
-            .all(|prev| {
-                let last_topic = prev
-                    .topics
-                    .iter()
-                    .rev()
-                    .find(|t| Self::graded_topic(prev, t).is_some())
-                    .expect("filtered above");
-                let concept_id = Self::graded_topic(prev, last_topic).unwrap();
-                matches!(
-                    Self::progress_of(user, concept_id).state,
-                    KnowledgeState::Tentative | KnowledgeState::Mastered
-                )
-            })
+        {
+            let last_topic = prev
+                .topics
+                .iter()
+                .rev()
+                .find(|t| Self::graded_topic(prev, t).is_some())
+                .ok_or_else(|| EngineError::Validation("chapter readiness logic error: filtered topic missing".into()))?;
+            let concept_id = Self::graded_topic(prev, last_topic)
+                .ok_or_else(|| EngineError::Validation("chapter readiness logic error: graded topic missing".into()))?;
+            let state = Self::progress_of(user, concept_id).state;
+            if !matches!(state, KnowledgeState::Tentative | KnowledgeState::Mastered) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn graded_topic(
@@ -915,24 +917,25 @@ impl LearningEngine {
         track: &TrackDef,
         chapter_idx: usize,
         topic_idx: usize,
-    ) -> bool {
-        if !Self::chapter_ready(user, track, chapter_idx) {
-            return false;
+    ) -> Result<bool, EngineError> {
+        if !Self::chapter_ready(user, track, chapter_idx)? {
+            return Ok(false);
         }
         let chapter = &track.chapters[chapter_idx];
         let topic = &chapter.topics[topic_idx];
         if let Some(concept_id) = Self::graded_topic(chapter, topic) {
-            let def = Self::find(concept_id).expect("catalog concept exists");
+            let def = Self::find(concept_id)?;
             let progress = Self::progress_of(user, concept_id);
-            return progress.state != KnowledgeState::NotStarted || Self::is_ready(user, def);
+            return Ok(progress.state != KnowledgeState::NotStarted || Self::is_ready(user, def));
         }
         chapter.topics[..topic_idx]
             .iter()
             .filter_map(|t| Self::graded_topic(chapter, t))
-            .all(|cid| {
-                let def = Self::find(cid).expect("catalog concept exists");
-                Self::is_ready(user, def)
-                    || Self::progress_of(user, cid).state != KnowledgeState::NotStarted
+            .try_fold(true, |acc, cid| {
+                let def = Self::find(cid)?;
+                let ready = Self::is_ready(user, &def)
+                    || Self::progress_of(user, cid).state != KnowledgeState::NotStarted;
+                Ok(acc && ready)
             })
     }
 
@@ -1030,7 +1033,7 @@ impl LearningEngine {
         let mut topics = Vec::new();
 
         for (ci, chapter) in track.chapters.iter().enumerate() {
-            let ready = Self::chapter_ready(&user, track, ci);
+            let ready = Self::chapter_ready(&user, track, ci)?;
             chapters.push(ChapterSummary {
                 id: chapter.id,
                 number: chapter.number,
@@ -1045,7 +1048,7 @@ impl LearningEngine {
                     detail: topic.detail,
                     chapter_id: chapter.id,
                     chapter_number: chapter.number,
-                    ready: Self::topic_ready(&user, track, ci, ti),
+                    ready: Self::topic_ready(&user, track, ci, ti)?,
                     graded: Self::graded_topic(chapter, topic).is_some(),
                     state: Self::topic_state(&user, topic),
                 });
@@ -1095,14 +1098,14 @@ impl LearningEngine {
             .chapters
             .iter()
             .position(|c| c.id == chapter.id)
-            .unwrap();
+            .ok_or_else(|| EngineError::Validation("catalog chapter index missing".into()))?;
         let ti = chapter
             .topics
             .iter()
             .position(|t| t.id == topic.id)
-            .unwrap();
+            .ok_or_else(|| EngineError::Validation("catalog topic index missing".into()))?;
 
-        if !Self::topic_ready(&user, track, ci, ti) {
+        if !Self::topic_ready(&user, track, ci, ti)? {
             return Err(EngineError::NotFound(format!(
                 "topic '{topic_id}' is locked"
             )));

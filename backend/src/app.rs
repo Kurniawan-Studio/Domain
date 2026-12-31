@@ -469,7 +469,8 @@ mod tests {
             claims["exp"] = serde_json::json!(chrono::Utc::now().timestamp() + offset);
         }
         let payload = engine.encode(claims.to_string());
-        let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).unwrap();
+        let mut mac = HmacSha256::new_from_slice(secret.as_bytes())
+            .expect("HMAC secret must be valid for SHA256");
         mac.update(header.as_bytes());
         mac.update(b".");
         mac.update(payload.as_bytes());
