@@ -234,6 +234,7 @@ let lastOutcomeNext: Concept | null = null;
 let menuSelectedTrackTitle = "";
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
+let authShowingRegister = false;
 
 // ===== DOM Helpers =====
 function $(id: string): HTMLElement {
@@ -351,8 +352,14 @@ async function loadSession(): Promise<boolean> {
       applyAuthUI();
       return true;
     } catch {
-      // Token invalid, clear
-      clearAuth();
+      // Token invalid/expired - clear only auth tokens, preserve survey data
+      currentUser = null;
+      accessToken = null;
+      refreshToken = null;
+      localStorage.removeItem("domain_user");
+      localStorage.removeItem("domain_access_token");
+      localStorage.removeItem("domain_refresh_token");
+      // Survey data (topics/level) is preserved intentionally
     }
   }
   return false;
@@ -365,9 +372,8 @@ function clearAuth(): void {
   localStorage.removeItem("domain_user");
   localStorage.removeItem("domain_access_token");
   localStorage.removeItem("domain_refresh_token");
-  // Also clear survey data
-  localStorage.removeItem("domain_selected_topics");
-  localStorage.removeItem("domain_selected_level");
+  // Preserve survey data (topics/level) so user doesn't re-do onboarding
+  // when session expires - they can just log in again and continue
   selectedTopics = [];
   selectedLevel = null;
 }
@@ -381,7 +387,16 @@ async function logout(): Promise<void> {
   } catch {
     // Ignore
   }
-  clearAuth();
+  // Clear auth tokens but preserve survey data (topics/level)
+  currentUser = null;
+  accessToken = null;
+  refreshToken = null;
+  localStorage.removeItem("domain_user");
+  localStorage.removeItem("domain_access_token");
+  localStorage.removeItem("domain_refresh_token");
+  // Survey data preserved so user can log back in without re-doing onboarding
+  selectedTopics = [];
+  selectedLevel = null;
   showPage("page-topic");
   updateProgressDots(1);
   $("#topbar").hidden = true;
@@ -647,6 +662,7 @@ function handleLevelBack(): void {
 
 // ===== Auth Page =====
 function toggleAuthMode(showRegister: boolean): void {
+  authShowingRegister = showRegister;
   $("#login-form").classList.toggle("hidden", showRegister);
   $("#register-form").classList.toggle("hidden", !showRegister);
   $("#auth-toggle-text").textContent = showRegister ? "Sudah punya akun? " : "Belum punya akun? ";
@@ -1556,11 +1572,13 @@ async function init(): Promise<void> {
   // Auth page
   $("#login-form").addEventListener("submit", handleLogin);
   $("#register-form").addEventListener("submit", handleRegister);
+  let authShowingRegister = false;
   // Next mode is the opposite of what is currently visible: if the login
   // form is showing, switch to register (and vice versa).
-  $("#auth-toggle").addEventListener("click", () =>
-    toggleAuthMode(!$("#login-form").classList.contains("hidden")),
-  );
+  $("#auth-toggle").addEventListener("click", () => {
+    authShowingRegister = !authShowingRegister;
+    toggleAuthMode(authShowingRegister);
+  });
   $("#auth-back").addEventListener("click", handleAuthBack);
 
   // Dashboard
