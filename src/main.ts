@@ -224,6 +224,8 @@ let activeConcept: ConceptDetail | null = null;
 let activeTrackId: string | null = null;
 let lessonTopicId: string | null = null;
 let currentUser: AuthResponse["user"] | null = null;
+let menuSelectedTrackId: string | null = null;
+let menuSelectedTrackTitle = "";
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 
@@ -389,6 +391,14 @@ function applyAuthUI(): void {
     $("#user-name").textContent = currentUser.name;
     $("#user-level").textContent = currentUser.level;
     $("#user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
+    $("#menu-user-name").textContent = currentUser.name;
+    $("#menu-user-email").textContent = currentUser.email;
+    $("#menu-user-level").textContent = currentUser.level || "—";
+    $("#menu-user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
+    $("#menu-topics-value").textContent =
+      Array.isArray(currentUser.topics) && currentUser.topics.length > 0
+        ? currentUser.topics.join(", ")
+        : "—";
   } else {
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
@@ -901,6 +911,11 @@ function renderAiInsight(insight: AiInsight): void {
 function renderDashboardTracks(tracks: TrackSummary[]): void {
   const wrap = $("#dashboard-tracks");
   wrap.replaceChildren();
+  const selected = tracks.find((t) => t.selected);
+  menuSelectedTrackId = selected?.id ?? null;
+  menuSelectedTrackTitle = selected?.title ?? "";
+  $("#menu-track-value").textContent = selected ? selected.title : "Belum dipilih";
+  ($("#menu-cancel-track-btn") as HTMLButtonElement).hidden = !selected;
   tracks.forEach((track) => {
     // A div (not a nested-button-invalid <button>) so the selected card can
     // host its own "Batalkan Jalur" button.
@@ -1389,6 +1404,39 @@ async function init(): Promise<void> {
     const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
     answer?.focus();
   });
+  // Top-right hamburger menu (Akun / Pengaturan / Bantuan).
+  const topbarMenu = $("#topbar-menu");
+  const topbarMenuBtn = $("#topbar-menu-btn") as HTMLButtonElement;
+  const setMenuOpen = (open: boolean) => {
+    topbarMenu.hidden = !open;
+    topbarMenuBtn.setAttribute("aria-expanded", String(open));
+  };
+  topbarMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setMenuOpen(topbarMenu.hidden);
+  });
+  document.addEventListener("click", (e) => {
+    if (!topbarMenu.hidden && !(e.target as HTMLElement).closest(".topbar-menu-wrap")) {
+      setMenuOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !topbarMenu.hidden) setMenuOpen(false);
+  });
+  $("#menu-logout-btn").addEventListener("click", () => {
+    setMenuOpen(false);
+    void logout();
+  });
+  $("#menu-cancel-track-btn").addEventListener("click", () => {
+    if (!menuSelectedTrackId) return;
+    const selected = menuSelectedTrackTitle;
+    const ok = window.confirm(
+      `Batalkan jalur "${selected}"?\n\nProgres belajarmu tetap disimpan dan bisa dilanjutkan kapan saja.`,
+    );
+    setMenuOpen(false);
+    if (ok) void cancelTrack(menuSelectedTrackId);
+  });
+
   $("#brand-link").addEventListener("click", (e) => {
     e.preventDefault();
     if (currentUser) {

@@ -26,7 +26,50 @@
           <div class="logo-mark" aria-hidden="true"></div>
           <span class="brand-text">Domain</span>
         </a>
-        <span class="topbar-tag">Web Developer</span>
+        <div class="topbar-menu-wrap">
+          <button type="button" class="hamburger" id="topbar-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="topbar-menu" aria-label="Menu">
+            <span></span><span></span><span></span>
+          </button>
+          <div class="topbar-menu" id="topbar-menu" hidden role="menu" aria-label="Menu akun">
+            <section class="menu-section">
+              <h3>Akun</h3>
+              <div class="menu-user-row">
+                <div class="user-avatar" id="menu-user-avatar">D</div>
+                <div class="user-info">
+                  <span class="user-name" id="menu-user-name">Memuat...</span>
+                  <span class="user-level" id="menu-user-email">—</span>
+                </div>
+              </div>
+              <div class="menu-row"><span class="k">Level</span><span id="menu-user-level">—</span></div>
+              <button type="button" class="btn btn-quiet btn-block" id="menu-logout-btn" style="margin-top: 8px;">Keluar</button>
+            </section>
+            <section class="menu-section">
+              <h3>Pengaturan</h3>
+              <div class="menu-row"><span class="k">Jalur aktif</span><span id="menu-track-value">Belum dipilih</span></div>
+              <button type="button" class="btn btn-quiet btn-block danger-btn" id="menu-cancel-track-btn" style="margin-top: 8px;" hidden>Batalkan Jalur</button>
+              <div class="menu-row"><span class="k">Topik diminati</span><span id="menu-topics-value" style="text-align: right;">—</span></div>
+            </section>
+            <section class="menu-section">
+              <h3>Bantuan</h3>
+              <details>
+                <summary>Bagaimana cara belajarnya?</summary>
+                <p>Pilih jalur, buka topik yang terbuka di peta, baca materinya, lalu jawab latihan Active Recall dengan kata-katamu sendiri.</p>
+              </details>
+              <details>
+                <summary>Kenapa topik berikutnya terkunci?</summary>
+                <p>Topik terbuka bertahap. Selesaikan (loloskan) latihan topik sebelumnya agar materi berikutnya terbuka otomatis.</p>
+              </details>
+              <details>
+                <summary>Apa itu tinjauan spaced repetition?</summary>
+                <p>Konsep yang sudah dipelajari akan muncul lagi untuk ditinjau sesuai jadwal SM-2, supaya ingatanmu bertahan lama.</p>
+              </details>
+              <details>
+                <summary>Apakah progres saya tersimpan?</summary>
+                <p>Ya. Jawaban, skor, dan jadwal tinjauan tersimpan di akunmu. Membatalkan jalur juga tidak menghapus progres apa pun.</p>
+              </details>
+            </section>
+          </div>
+        </div>
       </header>
 
       <main id="main-content" flex="1">
