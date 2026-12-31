@@ -331,6 +331,35 @@ impl PostgresRepo {
             .map_err(EngineError::from)?;
         Ok(row.map(|r| r.get("track_id")))
     }
+
+    // Topic views (material-first gate)
+    pub async fn record_topic_view(
+        &self,
+        user_id: Uuid,
+        topic_id: &str,
+    ) -> Result<(), EngineError> {
+        sqlx::query(
+            r#"INSERT INTO user_topic_views (user_id, topic_id) VALUES ($1, $2)
+               ON CONFLICT (user_id, topic_id) DO UPDATE SET viewed_at = NOW()"#,
+        )
+        .bind(user_id)
+        .bind(topic_id)
+        .execute(&self.pool)
+        .await
+        .map_err(EngineError::from)?;
+        Ok(())
+    }
+
+    pub async fn list_topic_views(&self, user_id: Uuid) -> Result<Vec<String>, EngineError> {
+        let rows = sqlx::query_scalar::<_, String>(
+            "SELECT topic_id FROM user_topic_views WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(EngineError::from)?;
+        Ok(rows)
+    }
 }
 
 // Row structs

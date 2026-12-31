@@ -53,7 +53,7 @@ impl GradingEngine {
             return (0, false);
         }
         let score = (matched * 100) / total;
-        (score, score >= 60)
+        (score, score >= 95)
     }
 
     /// Determine quality from score
@@ -125,7 +125,7 @@ impl GradingEngine {
 
     /// Check if answer is in gray zone (needs semantic grading)
     pub fn needs_semantic_grading(&self, score: u32) -> bool {
-        (40..60).contains(&score)
+        (70..95).contains(&score)
     }
 
     /// Get due reviews for user

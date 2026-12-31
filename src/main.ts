@@ -18,6 +18,7 @@ interface ConceptDetail {
   passes: number;
   best_score: number;
   ready: boolean;
+  material_viewed?: boolean;
 }
 
 interface AttemptOutcome {
@@ -1092,9 +1093,19 @@ function renderConcepts(allItems: ConceptDetail[]): void {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mini-btn";
-    btn.textContent = item.state === "mastered" ? "Tinjau lagi" : "Latihan recall";
+    const needsMaterial = !!item.concept.topic && !item.material_viewed;
+    btn.textContent =
+      item.state === "mastered" ? "Tinjau lagi" : needsMaterial ? "Baca Materi Dulu" : "Latihan recall";
     btn.disabled = !item.ready;
-    btn.addEventListener("click", () => openRecall(item));
+    btn.addEventListener("click", () => {
+      // Material first, questions after: an unseen topic opens its lesson,
+      // never the recall form directly.
+      if (needsMaterial && item.concept.topic) {
+        void openLesson(item.concept.track, item.concept.topic);
+      } else {
+        openRecall(item);
+      }
+    });
 
     meta.append(chip, score, btn);
     body.append(title, objective, meta);
@@ -1258,7 +1269,7 @@ function renderLesson(topic: TopicDetail): void {
     btn.type = "button";
     btn.className = "btn";
     btn.textContent =
-      topic.state === "mastered" ? "Tinjau recall konsep ini" : "Mulai latihan recall";
+      topic.state === "mastered" ? "Tinjau recall konsep ini" : "Sudah Paham — Mulai Soal";
     btn.disabled = !topic.concept.ready && topic.state !== "mastered";
     btn.addEventListener("click", () => {
       if (topic.concept) openRecall(topic.concept);
@@ -1269,7 +1280,8 @@ function renderLesson(topic: TopicDetail): void {
       const hint = document.createElement("p");
       hint.className = "hint";
       hint.style.marginTop = "8px";
-      hint.textContent = "Baca materinya dulu di atas, lalu buktikan dengan jawabanmu sendiri.";
+      hint.textContent =
+        "Kalau sudah paham materinya, buktikan dengan jawabanmu sendiri. Butuh skor minimal 95 untuk bisa lanjut.";
       action.append(hint);
     }
   } else {
@@ -1302,9 +1314,11 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
       : `Belum lolos — skor ${outcome.record.score}/100`;
     const stateEl = $("#recall-state");
     stateEl.textContent = STATE_LABELS[outcome.state] ?? outcome.state;
-    $("#recall-next").textContent = outcome.next
-      ? `Berikutnya: ${outcome.next.title}.`
-      : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun.";
+    $("#recall-next").textContent = outcome.record.passed
+      ? outcome.next
+        ? `Berikutnya: ${outcome.next.title}.`
+        : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun."
+      : `Belum lolos — butuh skor minimal 95 untuk bisa lanjut. Baca lagi materinya di atas, lalu coba lagi.`;
 
     if (aiEl) {
       aiEl.hidden = false;

@@ -659,9 +659,9 @@ const CATALOG: &[ConceptDef] = &[
     },
 ];
 
-const PASS_SCORE: u32 = 60;
+const PASS_SCORE: u32 = 95;
 const MASTERY_PASSES: u32 = 2;
-const MASTERY_MIN_BEST: u32 = 70;
+const MASTERY_MIN_BEST: u32 = 95;
 const MAX_ANSWER_CHARS: usize = 4000;
 const MAX_GOAL_CHARS: usize = 500;
 
@@ -690,6 +690,9 @@ pub struct ConceptDetail {
     pub passes: u32,
     pub best_score: u32,
     pub ready: bool,
+    /// True once the learner has opened the linked topic's material.
+    /// Attempts are rejected until this is true (material first, then questions).
+    pub material_viewed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -757,6 +760,7 @@ pub struct GoalOutcome {
 struct UserProgress {
     goal: Option<String>,
     track: Option<String>,
+    viewed_topics: std::collections::HashSet<String>,
     concepts: std::collections::HashMap<String, ConceptProgress>,
 }
 
@@ -792,6 +796,12 @@ impl LearningEngine {
         let progress_rows = self.repo.list_concept_progress(user_id).await?;
         let goal = self.repo.get_goal(user_id).await?;
         let track = self.repo.get_track(user_id).await?;
+        let viewed_topics: std::collections::HashSet<String> = self
+            .repo
+            .list_topic_views(user_id)
+            .await?
+            .into_iter()
+            .collect();
 
         let mut concepts = std::collections::HashMap::new();
         for row in progress_rows {
@@ -824,6 +834,7 @@ impl LearningEngine {
         Ok(UserProgress {
             goal,
             track,
+            viewed_topics,
             concepts,
         })
     }
@@ -857,6 +868,11 @@ impl LearningEngine {
             passes: p.passes,
             best_score: p.best_score,
             ready: Self::is_ready(user, def),
+            material_viewed: def
+                .concept
+                .topic
+                .map(|t| user.viewed_topics.contains(t))
+                .unwrap_or(true),
         }
     }
 
@@ -1074,7 +1090,7 @@ impl LearningEngine {
         let (track, chapter, topic) = crate::catalog::find_topic(topic_id)
             .filter(|(t, _, _)| t.id == track_id)
             .ok_or_else(|| EngineError::NotFound(format!("topic '{topic_id}' not found")))?;
-        let user = self.load_user_progress(user_id).await?;
+        let mut user = self.load_user_progress(user_id).await?;
         let ci = track
             .chapters
             .iter()
@@ -1092,6 +1108,11 @@ impl LearningEngine {
             )));
         }
 
+        // Serving the material counts as viewing it: attempts for this
+        // topic's concept are only accepted after this point.
+        self.repo.record_topic_view(user_id, topic.id).await?;
+        user.viewed_topics.insert(topic.id.to_string());
+
         let concept = CATALOG
             .iter()
             .find(|d| d.concept.topic == Some(topic.id))
@@ -1107,6 +1128,7 @@ impl LearningEngine {
             "chapter_number": chapter.number,
             "chapter_title": chapter.title,
             "state": Self::topic_state(&user, topic),
+            "material_viewed": true,
             "concept": concept,
         }))
     }
@@ -1241,10 +1263,18 @@ impl LearningEngine {
             )));
         }
 
+        let mut user = self.load_user_progress(user_id).await?;
+        if let Some(topic_id) = def.concept.topic
+            && !user.viewed_topics.contains(topic_id)
+        {
+            return Err(EngineError::Validation(
+                "Baca materinya dulu sebelum menjawab soal ini. Buka topiknya di peta jalur, pahami materinya, lalu kembali lagi ke soal."
+                    .into(),
+            ));
+        }
+
         let (score, passed) = Self::grade(def, answer);
         let now = Utc::now();
-
-        let mut user = self.load_user_progress(user_id).await?;
         if let Some(active) = Self::active_track(&user)
             && def.concept.track != active.as_str()
         {
@@ -1557,11 +1587,11 @@ mod tests {
 
     #[test]
     fn mastery_requires_two_passes_and_a_strong_best_score() {
-        let first = LearningEngine::next_state(KnowledgeState::NotStarted, 1, 90, true);
+        let first = LearningEngine::next_state(KnowledgeState::NotStarted, 1, 96, true);
         assert_eq!(first, KnowledgeState::Tentative);
-        let second = LearningEngine::next_state(first, 2, 90, true);
+        let second = LearningEngine::next_state(first, 2, 96, true);
         assert_eq!(second, KnowledgeState::Mastered);
-        let lapsed = LearningEngine::next_state(second, 2, 90, false);
+        let lapsed = LearningEngine::next_state(second, 2, 96, false);
         assert_eq!(lapsed, KnowledgeState::NeedsReview);
     }
 

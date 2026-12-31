@@ -54,9 +54,9 @@ impl Quality {
     pub fn from_score(score: u8, passed: bool) -> Self {
         match (passed, score) {
             (false, _) => Quality::Again,
-            (true, 60..=69) => Quality::Hard,
-            (true, 70..=84) => Quality::Good,
-            (true, 85..=100) => Quality::Easy,
+            (true, 95..=96) => Quality::Hard,
+            (true, 97..=98) => Quality::Good,
+            (true, 99..=100) => Quality::Easy,
             _ => Quality::Hard,
         }
     }
