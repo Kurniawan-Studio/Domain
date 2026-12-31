@@ -469,40 +469,170 @@ fieldset.survey-group > legend {
   margin-top: 12px;
 }
 
-/* First pages fill the phone viewport exactly: no page scroll.
-   Cards flex to absorb the leftover height instead of overflowing. */
-@media (max-width: 719px) {
-  .shell:has(#page-topic:not([hidden])),
-  .shell:has(#page-level:not([hidden])) {
-    height: 100dvh;
-    overflow: hidden;
-    padding-bottom: 16px;
+/* First pages fill the viewport exactly and never scroll. Choices live
+   in an overlay sheet (below) whose body is the only scroll region. */
+.shell:has(#page-topic:not([hidden])),
+.shell:has(#page-level:not([hidden])) {
+  height: 100dvh;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+.shell:has(#page-topic:not([hidden])) #main-content,
+.shell:has(#page-level:not([hidden])) #main-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#page-topic:not([hidden]),
+#page-level:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#page-level #level-back {
+  align-self: center;
+}
+
+/* Menu trigger button on the onboarding pages */
+.menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 14px 18px;
+  border: 2px solid var(--green);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--green-dark);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.05s ease;
+}
+.menu-trigger:hover {
+  background: var(--green-soft);
+}
+.menu-trigger:active {
+  transform: scale(0.99);
+}
+.menu-count {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.menu-summary {
+  margin: 10px 4px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+/* Overlay sheet: fixed over the page, only its body scrolls */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(10 25 18 / 48%);
+}
+.overlay-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 92dvh;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: sheet-in 0.18s ease-out;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(18px);
+    opacity: 0.6;
   }
-  .shell:has(#page-topic:not([hidden])) #main-content,
-  .shell:has(#page-level:not([hidden])) #main-content {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+  to {
+    transform: none;
+    opacity: 1;
   }
-  #page-topic:not([hidden]),
-  #page-level:not([hidden]) {
-    flex: 1;
-    min-height: 0;
-    margin-top: 12px;
-    display: flex;
-    flex-direction: column;
+}
+.overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.overlay-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+}
+.icon-btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+.overlay-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 18px;
+}
+.overlay-foot {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+}
+.overlay-foot .hint {
+  margin: 0 0 8px;
+}
+@media (min-width: 720px) {
+  .overlay {
+    align-items: center;
+    padding: 24px;
   }
-  #page-topic .choice-grid,
-  #page-level .choice-grid {
-    flex: 1;
-    min-height: 0;
-    align-content: stretch;
-    grid-auto-rows: 1fr;
-  }
-  #page-topic .choice-card,
-  #page-level .choice-card {
-    min-height: 0;
+  .overlay-sheet {
+    border-radius: 20px;
+    max-height: 88dvh;
   }
 }
 

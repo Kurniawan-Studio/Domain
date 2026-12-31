@@ -440,6 +440,32 @@ function showToast(message: string, type: "success" | "error" | "info" = "info")
   }, 3000);
 }
 
+// ===== Overlay menus =====
+// The menu button on the page opens an overlay sheet. The page behind it
+// never scrolls; only the overlay body scrolls when content is tall.
+let overlayReturnFocus: HTMLElement | null = null;
+
+function openOverlay(overlay: HTMLElement): void {
+  overlayReturnFocus = document.activeElement as HTMLElement | null;
+  overlay.hidden = false;
+  const closeBtn = overlay.querySelector<HTMLElement>(".overlay-head .icon-btn");
+  (closeBtn ?? overlay.querySelector<HTMLElement>("input"))?.focus();
+}
+
+function closeOverlay(overlay: HTMLElement): void {
+  overlay.hidden = true;
+  overlayReturnFocus?.focus();
+  overlayReturnFocus = null;
+}
+
+function closeOpenOverlays(): void {
+  $$(".overlay:not([hidden])").forEach((overlay) => {
+    overlay.hidden = true;
+  });
+  overlayReturnFocus?.focus();
+  overlayReturnFocus = null;
+}
+
 // ===== Topic Page =====
 function syncTopicNext(): void {
   ($("#topic-next") as HTMLButtonElement).disabled = selectedTopics.length === 0;
@@ -448,6 +474,15 @@ function syncTopicNext(): void {
     selectedTopics.length === 0
       ? "Pilih minimal satu topik untuk melanjutkan."
       : `${selectedTopics.length} topik terpilih — tekan Lanjut untuk memilih tingkatmu.`;
+  const count = $("#topic-menu-count");
+  count.hidden = selectedTopics.length === 0;
+  count.textContent = String(selectedTopics.length);
+  $("#topic-summary").textContent =
+    selectedTopics.length === 0
+      ? "Belum ada topik dipilih — ketuk tombol menu untuk memilih."
+      : TOPICS.filter((t) => selectedTopics.includes(t.id))
+          .map((t) => t.label)
+          .join(", ");
 }
 
 function renderTopics(): void {
@@ -500,12 +535,22 @@ async function handleTopicNext(): Promise<void> {
   }
   // Save to localStorage for persistence
   localStorage.setItem("domain_selected_topics", JSON.stringify(selectedTopics));
+  closeOverlay($("#topic-overlay"));
   showPage("page-level");
   updateProgressDots(2);
   renderLevels();
 }
 
 // ===== Level Page =====
+function syncLevelNext(): void {
+  ($("#level-next") as HTMLButtonElement).disabled = !selectedLevel;
+  $("#level-menu-count").hidden = !selectedLevel;
+  const level = LEVELS.find((l) => l.id === selectedLevel);
+  $("#level-summary").textContent = level
+    ? level.label
+    : "Belum ada tingkat dipilih — ketuk tombol menu untuk memilih.";
+}
+
 function renderLevels(): void {
   const grid = $("#level-grid");
   grid.replaceChildren();
@@ -531,7 +576,7 @@ function renderLevels(): void {
     grid.appendChild(card);
   });
   // Keep the button in sync when returning with a saved level.
-  ($("#level-next") as HTMLButtonElement).disabled = !selectedLevel;
+  syncLevelNext();
 }
 
 function handleLevelChange(input: HTMLInputElement): void {
@@ -539,7 +584,7 @@ function handleLevelChange(input: HTMLInputElement): void {
   $$("#level-grid .choice-card").forEach((card) => card.classList.remove("selected"));
   (input.closest(".choice-card") as HTMLElement).classList.add("selected");
   $("#level-error").hidden = true;
-  ($("#level-next") as HTMLButtonElement).disabled = false;
+  syncLevelNext();
 }
 
 async function handleLevelNext(): Promise<void> {
@@ -549,11 +594,13 @@ async function handleLevelNext(): Promise<void> {
     return;
   }
   localStorage.setItem("domain_selected_level", selectedLevel);
+  closeOverlay($("#level-overlay"));
   showPage("page-auth");
   updateProgressDots(3);
 }
 
 function handleLevelBack(): void {
+  closeOpenOverlays();
   showPage("page-topic");
   updateProgressDots(1);
 }
@@ -1252,14 +1299,27 @@ function initReveal(): void {
 async function init(): Promise<void> {
   initReveal();
 
-  // Topic page — the choice cards themselves are the menu; no duplicate
-  // quick-select controls (they caused a broken native <select> popup).
+  // Topic page — a menu button opens the choice cards as an overlay sheet;
+  // the page behind it stays put, only the overlay body scrolls.
   renderTopics();
+  $("#topic-menu-btn").addEventListener("click", () => openOverlay($("#topic-overlay")));
   $("#topic-next").addEventListener("click", handleTopicNext);
 
   // Level page
+  $("#level-menu-btn").addEventListener("click", () => openOverlay($("#level-overlay")));
   $("#level-next").addEventListener("click", handleLevelNext);
   $("#level-back").addEventListener("click", handleLevelBack);
+
+  // Overlay dismissal: backdrop, close buttons, Escape.
+  $$("[data-close-overlay]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const overlay = el.closest(".overlay") as HTMLElement | null;
+      if (overlay) closeOverlay(overlay);
+    });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeOpenOverlays();
+  });
 
   // Auth page
   $("#login-form").addEventListener("submit", handleLogin);

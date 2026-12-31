@@ -48,16 +48,35 @@
             Pilih satu atau lebih topik yang diminati. Domain akan susun jalur belajar personal untukmu.
           </p>
 
-          <fieldset class="survey-group">
-            <legend>Topik yang diminati</legend>
-            <div class="choice-grid" id="topic-grid">
-              <!-- Populated by JS -->
-            </div>
-          </fieldset>
-          <p id="topic-hint" class="hint" style="margin: 10px 0 0;">Pilih minimal satu topik untuk melanjutkan.</p>
+          <button type="button" class="menu-trigger" id="topic-menu-btn" aria-haspopup="dialog" aria-controls="topic-overlay">
+            <span>☰&nbsp; Pilih Topik</span>
+            <span class="menu-count" id="topic-menu-count" hidden>0</span>
+          </button>
+          <p class="menu-summary" id="topic-summary">Belum ada topik dipilih — ketuk tombol menu untuk memilih.</p>
 
-          <p id="topic-error" class="error" role="alert" hidden></p>
-          <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut →</button>
+          <!-- Overlay menu topik: halaman di belakang tetap diam, isi overlay yang scroll -->
+          <div class="overlay" id="topic-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="topic-overlay-title">
+            <div class="overlay-backdrop" data-close-overlay></div>
+            <div class="overlay-sheet">
+              <div class="overlay-head">
+                <h2 id="topic-overlay-title">Topik yang diminati</h2>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu topik">✕</button>
+              </div>
+              <div class="overlay-body">
+                <fieldset class="survey-group">
+                  <legend>Pilih satu atau lebih topik</legend>
+                  <div class="choice-grid" id="topic-grid">
+                    <!-- Populated by JS -->
+                  </div>
+                </fieldset>
+                <p id="topic-error" class="error" role="alert" hidden></p>
+              </div>
+              <div class="overlay-foot">
+                <p id="topic-hint" class="hint">Pilih minimal satu topik untuk melanjutkan.</p>
+                <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut →</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- PAGE 2: LEVEL SELECTION -->
@@ -78,17 +97,34 @@
             Jawaban ini menentukan titik mulai jalur belajarmu — tidak terlalu mudah, tidak terlalu sulit.
           </p>
 
-          <fieldset class="survey-group">
-            <legend>Pilih satu tingkat</legend>
-            <div class="choice-grid" id="level-grid">
-              <!-- Populated by JS -->
-            </div>
-          </fieldset>
+          <button type="button" class="menu-trigger" id="level-menu-btn" aria-haspopup="dialog" aria-controls="level-overlay">
+            <span>☰&nbsp; Pilih Tingkat</span>
+            <span class="menu-count" id="level-menu-count" hidden>✓</span>
+          </button>
+          <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih — ketuk tombol menu untuk memilih.</p>
+          <button type="button" class="btn btn-quiet" id="level-back" style="margin-top: 16px;">← Kembali</button>
 
-          <p id="level-error" class="error" role="alert" hidden></p>
-          <div class="row" style="margin-top: 8px;">
-            <button type="button" class="btn btn-quiet" id="level-back" style="flex: 1;">← Kembali</button>
-            <button type="button" class="btn btn-block" id="level-next" disabled style="flex: 1;">Lanjut →</button>
+          <!-- Overlay menu tingkat -->
+          <div class="overlay" id="level-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="level-overlay-title">
+            <div class="overlay-backdrop" data-close-overlay></div>
+            <div class="overlay-sheet">
+              <div class="overlay-head">
+                <h2 id="level-overlay-title">Pilih satu tingkat</h2>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu tingkat">✕</button>
+              </div>
+              <div class="overlay-body">
+                <fieldset class="survey-group">
+                  <legend>Tingkat kemampuanmu sekarang</legend>
+                  <div class="choice-grid" id="level-grid">
+                    <!-- Populated by JS -->
+                  </div>
+                </fieldset>
+                <p id="level-error" class="error" role="alert" hidden></p>
+              </div>
+              <div class="overlay-foot">
+                <button type="button" class="btn btn-block" id="level-next" disabled>Lanjut →</button>
+              </div>
+            </div>
           </div>
         </section>
 
