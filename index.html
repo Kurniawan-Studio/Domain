@@ -45,20 +45,16 @@
           </div>
 
           <p class="hint" style="margin-bottom: 16px; text-align: center;">
-            Pilih satu atau lebih topik yang minati. Domain akan susun jalur belajar personal untukmu.
+            Pilih satu atau lebih topik yang diminati. Domain akan susun jalur belajar personal untukmu.
           </p>
 
           <fieldset class="survey-group">
             <legend>Topik yang diminati</legend>
-            <!-- Pilihan materi cepat -->
-            <select id="material-select" class="material-select" aria-label="Pilih topik awal">
-              <option value="">-- Pilih topik --</option>
-              ${TOPICS.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')}
-            </select>
             <div class="choice-grid" id="topic-grid">
               <!-- Populated by JS -->
             </div>
           </fieldset>
+          <p id="topic-hint" class="hint" style="margin: 10px 0 0;">Pilih minimal satu topik untuk melanjutkan.</p>
 
           <p id="topic-error" class="error" role="alert" hidden></p>
           <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut →</button>

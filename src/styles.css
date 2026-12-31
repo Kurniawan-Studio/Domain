@@ -23,6 +23,12 @@
   box-sizing: border-box;
 }
 
+/* Author display rules (flex/grid) would otherwise override the hidden
+   attribute, leaving topbar/panels visible when they should be hidden. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -241,6 +247,7 @@ textarea {
 
 .btn {
   flex: 0 0 auto;
+  min-height: 48px;
   padding: 12px 18px;
   border: 0;
   border-radius: 11px;
@@ -353,69 +360,38 @@ fieldset.survey-group > legend {
   margin-top: 10px;
 }
 
-/* Topic selection menu below the fieldset */
-.topic-menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.topic-menu .btn {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.05s ease;
-}
-.topic-menu .btn:hover {
-  background: var(--bg-soft);
-}
-.topic-menu .btn:active {
-  transform: translateY(1px);
-}
-
-/* make the “link” look feel */
-.topic-menu .btn-link {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
-  padding: 4px 8px;
-  font-size: 13px;
-}
-.topic-menu .btn-link:hover {
-  color: var(--text);
-  background: var(--surface-2);
-}
-
-/* keep the real .btn style for the “Lanjut” button etc., but override if needed */
-.topic-menu .btn-primary {
-  background: var(--green);
-  color: #fff;
-}
-.topic-menu .btn-primary:hover {
-  background: var(--green-dark);
-}
-
+/* Choice cards are the topic/level menu buttons: full-card tap target,
+   stacked title+desc, clear selected check badge. */
 .choice-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   border: 2px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
   cursor: pointer;
-  transition: all 0.2s ease;
-  min-height: 60px;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+  min-height: 64px;
 }
 
 .choice-card:hover {
   border-color: var(--border-strong);
   background: var(--bg-soft);
+}
+
+.choice-card:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgb(23 138 78 / 20%);
+}
+
+.choice-card:active {
+  transform: scale(0.99);
 }
 
 .choice-card.selected {
@@ -424,22 +400,52 @@ fieldset.survey-group > legend {
   box-shadow: 0 0 0 3px rgb(23 138 78 / 16%);
 }
 
+.choice-card.selected::after {
+  content: "✓";
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
 .choice-card input {
   width: 22px;
   height: 22px;
+  margin: 0;
   accent-color: var(--green);
   flex: 0 0 auto;
+  cursor: pointer;
 }
 
-.choice-card span {
-  font-size: 15px;
-  font-weight: 500;
+.choice-text {
+  display: grid;
+  gap: 1px;
   flex: 1;
+  min-width: 0;
+}
+
+.choice-title {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
 }
 
 .choice-card small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#topic-next {
+  margin-top: 16px;
+  min-height: 52px;
+  font-size: 16px;
 }
 
 /* Auth forms */

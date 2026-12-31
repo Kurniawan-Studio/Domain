@@ -415,8 +415,10 @@ function showPage(pageId: PageId): void {
 }
 
 function updateProgressDots(step: number): void {
-  $$(".page-dot").forEach((dot, i) => {
-    const dotStep = i + 1;
+  // Each page has its own indicator; scope by the dot's own data-step so
+  // indicators on later pages are not offset by earlier pages' dots.
+  $$(".page-dot").forEach((dot) => {
+    const dotStep = Number(dot.dataset.step) || 0;
     dot.classList.toggle("active", dotStep === step);
     dot.classList.toggle("completed", dotStep < step);
   });
@@ -437,42 +439,55 @@ function showToast(message: string, type: "success" | "error" | "info" = "info")
 }
 
 // ===== Topic Page =====
+function syncTopicNext(): void {
+  ($("#topic-next") as HTMLButtonElement).disabled = selectedTopics.length === 0;
+  const hint = $("#topic-hint");
+  hint.textContent =
+    selectedTopics.length === 0
+      ? "Pilih minimal satu topik untuk melanjutkan."
+      : `${selectedTopics.length} topik terpilih — tekan Lanjut untuk memilih tingkatmu.`;
+}
+
 function renderTopics(): void {
   const grid = $("#topic-grid");
-  grid.innerHTML = "";
+  grid.replaceChildren();
   TOPICS.forEach((topic) => {
     const isSelected = selectedTopics.includes(topic.id);
     const card = document.createElement("label");
     card.className = `choice-card${isSelected ? " selected" : ""}`;
-    card.innerHTML = `
-      <input type="checkbox" name="topic" value="${topic.id}" ${isSelected ? "checked" : ""} />
-      <span>${topic.label}</span>
-      <small>${topic.desc}</small>
-    `;
-    card.addEventListener("click", (e) => {
-      if (e.target === card || (e.target as HTMLElement).tagName === "SPAN" || (e.target as HTMLElement).tagName === "SMALL") {
-        const input = card.querySelector("input") as HTMLInputElement;
-        input.checked = !input.checked;
-        handleTopicChange(input);
-      }
-    });
-    const input = card.querySelector("input") as HTMLInputElement;
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = "topic";
+    input.value = topic.id;
+    input.checked = isSelected;
+    const text = document.createElement("span");
+    text.className = "choice-text";
+    const title = document.createElement("span");
+    title.className = "choice-title";
+    title.textContent = topic.label;
+    const desc = document.createElement("small");
+    desc.textContent = topic.desc;
+    text.append(title, desc);
+    card.append(input, text);
+    // Native <label> activation toggles the checkbox and fires "change";
+    // do not also toggle manually on click, that cancels/duplicates the pick.
     input.addEventListener("change", () => handleTopicChange(input));
     grid.appendChild(card);
   });
+  syncTopicNext();
 }
 
 function handleTopicChange(input: HTMLInputElement): void {
   const card = input.closest(".choice-card") as HTMLElement;
   if (input.checked) {
-    selectedTopics.push(input.value);
+    if (!selectedTopics.includes(input.value)) selectedTopics.push(input.value);
     card.classList.add("selected");
   } else {
     selectedTopics = selectedTopics.filter((t) => t !== input.value);
     card.classList.remove("selected");
   }
   $("#topic-error").hidden = true;
-  ($("#topic-next") as HTMLButtonElement).disabled = selectedTopics.length === 0;
+  syncTopicNext();
 }
 
 async function handleTopicNext(): Promise<void> {
@@ -491,27 +506,30 @@ async function handleTopicNext(): Promise<void> {
 // ===== Level Page =====
 function renderLevels(): void {
   const grid = $("#level-grid");
-  grid.innerHTML = "";
+  grid.replaceChildren();
   LEVELS.forEach((level) => {
     const isSelected = selectedLevel === level.id;
     const card = document.createElement("label");
     card.className = `choice-card${isSelected ? " selected" : ""}`;
-    card.innerHTML = `
-      <input type="radio" name="level" value="${level.id}" ${isSelected ? "checked" : ""} />
-      <span>${level.label}</span>
-      <small>${level.desc}</small>
-    `;
-    card.addEventListener("click", (e) => {
-      if (e.target === card || (e.target as HTMLElement).tagName === "SPAN" || (e.target as HTMLElement).tagName === "SMALL") {
-        const input = card.querySelector("input") as HTMLInputElement;
-        input.checked = true;
-        handleLevelChange(input);
-      }
-    });
-    const input = card.querySelector("input") as HTMLInputElement;
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "level";
+    input.value = level.id;
+    input.checked = isSelected;
+    const text = document.createElement("span");
+    text.className = "choice-text";
+    const title = document.createElement("span");
+    title.className = "choice-title";
+    title.textContent = level.label;
+    const desc = document.createElement("small");
+    desc.textContent = level.desc;
+    text.append(title, desc);
+    card.append(input, text);
     input.addEventListener("change", () => handleLevelChange(input));
     grid.appendChild(card);
   });
+  // Keep the button in sync when returning with a saved level.
+  ($("#level-next") as HTMLButtonElement).disabled = !selectedLevel;
 }
 
 function handleLevelChange(input: HTMLInputElement): void {
@@ -1232,47 +1250,9 @@ function initReveal(): void {
 async function init(): Promise<void> {
   initReveal();
 
-  // Topic page
+  // Topic page — the choice cards themselves are the menu; no duplicate
+  // quick-select controls (they caused a broken native <select> popup).
   renderTopics();
-  // --- Menu topik cepat di bawah pilihan ---
-  const fieldset = document.querySelector('fieldset.survey-group');
-  if (fieldset) {
-    const menu = document.createElement('div');
-    menu.id = 'topic-menu';
-    menu.className = 'topic-menu';
-    menu.setAttribute('aria-label', 'Pilih topik cepat');
-    TOPICS.forEach((topic) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn';
-      btn.dataset.topic = topic.id;
-      btn.textContent = topic.label;
-      btn.style.marginRight = '8px';
-      btn.style.marginBottom = '4px';
-      btn.addEventListener('click', (e) => {
-        const input = fieldset.querySelector(`input[value="${topic.id}"]`);
-        if (input) {
-          input.checked = !input.checked;
-          input.dispatchEvent(new Event('change'));
-        }
-      });
-      menu.appendChild(btn);
-    });
-    fieldset.parentNode.insertBefore(menu, fieldset.nextSibling);
-  }
-  // Material shortcut select – pick a topic quickly and it will be treated as a selected topic
-  const materialSelect = $("#material-select") as HTMLSelectElement | null;
-  if (materialSelect) {
-    materialSelect.addEventListener("change", (e) => {
-      const val = (e.target as HTMLSelectElement).value;
-      if (val && !selectedTopics.includes(val)) {
-        selectedTopics.push(val);
-        renderTopics(); // re‑render so the chosen topic gets the “selected” class
-      }
-      $("#topic-next").disabled = selectedTopics.length === 0;
-    });
-  }
-
   $("#topic-next").addEventListener("click", handleTopicNext);
 
   // Level page
@@ -1312,9 +1292,17 @@ async function init(): Promise<void> {
     const savedTopics = localStorage.getItem("domain_selected_topics");
     const savedLevel = localStorage.getItem("domain_selected_level");
     if (savedTopics) {
-      selectedTopics = JSON.parse(savedTopics);
-      renderTopics(); // Re-render with selections
-      if (savedLevel) {
+      try {
+        const parsed: unknown = JSON.parse(savedTopics);
+        const validIds = new Set(TOPICS.map((t) => t.id));
+        selectedTopics = Array.isArray(parsed)
+          ? [...new Set(parsed.filter((v): v is string => typeof v === "string" && validIds.has(v)))]
+          : [];
+      } catch {
+        selectedTopics = [];
+      }
+      renderTopics(); // Re-render with selections (also syncs the Lanjut button)
+      if (savedLevel && LEVELS.some((l) => l.id === savedLevel)) {
         selectedLevel = savedLevel;
         renderLevels(); // Will be shown when navigating
       }

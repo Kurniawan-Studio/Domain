@@ -1,6 +1,6 @@
 /* Domain service worker: app-shell caching only.
    API calls (/api/) are never cached — learning evidence must stay live. */
-const CACHE = "domain-shell-v1";
+const CACHE = "domain-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
