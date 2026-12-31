@@ -226,6 +226,11 @@ let activeTrackId: string | null = null;
 let lessonTopicId: string | null = null;
 let currentUser: AuthResponse["user"] | null = null;
 let menuSelectedTrackId: string | null = null;
+let lastDueCount = 0;
+let sessionAttempts = 0;
+let sessionPasses = 0;
+const sessionMastered: string[] = [];
+let lastOutcomeNext: Concept | null = null;
 let menuSelectedTrackTitle = "";
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
@@ -408,10 +413,27 @@ function applyAuthUI(): void {
 }
 
 // ===== Page Navigation =====
-type PageId = "page-topic" | "page-level" | "page-auth" | "page-dashboard";
+type PageId =
+  | "page-topic"
+  | "page-level"
+  | "page-auth"
+  | "page-dashboard"
+  | "page-map"
+  | "page-lesson"
+  | "page-recall"
+  | "page-result";
 
 function showPage(pageId: PageId): void {
-  const pages = ["page-topic", "page-level", "page-auth", "page-dashboard"] as PageId[];
+  const pages = [
+    "page-topic",
+    "page-level",
+    "page-auth",
+    "page-dashboard",
+    "page-map",
+    "page-lesson",
+    "page-recall",
+    "page-result",
+  ] as PageId[];
   pages.forEach((id) => {
     const el = $(id);
     if (id === pageId) {
@@ -778,6 +800,7 @@ async function loadDashboard(): Promise<void> {
   }
 
   const dueCount = reviewsRes.status === "fulfilled" ? reviewsRes.value.count : 0;
+  lastDueCount = dueCount;
   if (reviewsRes.status === "fulfilled") {
     renderDueReviews(reviewsRes.value.reviews);
   } else {
@@ -976,11 +999,12 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
     }
 
     if (track.ready) {
-      card.addEventListener("click", () => selectTrack(track.id));
+      const activate = () => void activateTrack(track);
+      card.addEventListener("click", activate);
       card.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          void selectTrack(track.id);
+          activate();
         }
       });
     }
@@ -994,14 +1018,20 @@ async function cancelTrack(trackId: string): Promise<void> {
     activeTrackId = null;
     activeConcept = null;
     closeOpenOverlays();
-    $("#map-panel").hidden = true;
-    $("#lesson-panel").hidden = true;
-    $("#recall-panel").hidden = true;
     await loadDashboard();
     showToast("Jalur dibatalkan. Progresmu tetap disimpan.", "success");
   } catch (error) {
     showToast(`Gagal membatalkan jalur: ${(error as Error).message}`, "error");
   }
+}
+
+async function activateTrack(track: TrackSummary): Promise<void> {
+  if (track.selected) {
+    await openTrack(track.id);
+    return;
+  }
+  await selectTrack(track.id);
+  await openTrack(track.id);
 }
 
 async function selectTrack(trackId: string): Promise<void> {
@@ -1025,7 +1055,12 @@ function openRecallProgress(concept: Concept): void {
   api<ConceptDetail>(`/concepts/${encodeURIComponent(concept.id)}`)
     .then((detail) => {
       activeConcept = detail;
-      openRecall(detail);
+      // Material first: an unseen topic goes to its lesson, not the quiz.
+      if (detail.concept.topic && !detail.material_viewed) {
+        void openLesson(detail.concept.track, detail.concept.topic);
+      } else {
+        openRecall(detail);
+      }
     })
     .catch((error) => {
       showToast(`Gagal memuat konsep: ${error.message}`, "error");
@@ -1034,13 +1069,13 @@ function openRecallProgress(concept: Concept): void {
 
 function openRecall(detail: ConceptDetail): void {
   activeConcept = detail;
-  $("#recall-panel").hidden = false;
   $("#recall-question").textContent = detail.question;
-  $("#recall-result").hidden = true;
   $("#recall-error").hidden = true;
   const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+  if (answer) answer.value = "";
+  showPage("page-recall");
+  updateProgressDots(4);
   answer?.focus();
-  document.getElementById("recall-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ===== Existing Recall/Concept/Map Logic (kept for dashboard deep-dive) =====
@@ -1127,17 +1162,15 @@ async function refreshConcepts(): Promise<void> {
 }
 
 async function openTrack(trackId: string, scroll = true): Promise<void> {
-  const panel = $("#map-panel");
+  void scroll;
   const list = $("#map-list");
-  panel.hidden = false;
+  showPage("page-map");
+  updateProgressDots(4);
   list.innerHTML = '<p class="hint">Memuat peta…</p>';
 
   try {
     const detail = await api<TrackDetail>(`/tracks/${encodeURIComponent(trackId)}`);
     renderMap(detail);
-    if (scroll) {
-      panel.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
   } catch (error) {
     list.textContent = `Gagal memuat peta: ${(error as Error).message}`;
   }
@@ -1230,8 +1263,8 @@ function renderMap(detail: TrackDetail): void {
 }
 
 async function openLesson(trackId: string, topicId: string): Promise<void> {
-  const panel = $("#lesson-panel");
-  panel.hidden = false;
+  showPage("page-lesson");
+  updateProgressDots(4);
   $("#lesson-title").textContent = "Memuat materi…";
   $("#lesson-brief").textContent = "";
   $("#lesson-points").replaceChildren();
@@ -1241,7 +1274,6 @@ async function openLesson(trackId: string, topicId: string): Promise<void> {
   try {
     const topic = await api<TopicDetail>(`/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`);
     renderLesson(topic);
-    panel.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     $("#lesson-title").textContent = "Materi terkunci";
     $("#lesson-brief").textContent = `Topik ini belum terbuka: ${(error as Error).message}`;
@@ -1292,13 +1324,143 @@ function renderLesson(topic: TopicDetail): void {
   }
 }
 
+
+function renderSuggestions(tips: string[]): void {
+  const list = $("#result-suggestions");
+  list.replaceChildren();
+  for (const tip of tips) {
+    const li = document.createElement("li");
+    li.textContent = tip;
+    list.appendChild(li);
+  }
+}
+
+function buildAttemptSuggestions(
+  outcome: AttemptOutcome,
+  semantic: SemanticGrade | null,
+): string[] {
+  const tips: string[] = [];
+  if (!outcome.record.passed) {
+    tips.push(
+      "Baca ulang materinya, terutama bagian yang belum kamu tulis di jawabanmu, lalu coba lagi.",
+    );
+    if (semantic && semantic.missing_terms.length > 0) {
+      tips.push(
+        `Istilah kunci yang belum muncul di jawabanmu: ${semantic.missing_terms.slice(0, 5).join(", ")}. Pakai istilah itu dengan bahasamu sendiri.`,
+      );
+    }
+    tips.push(
+      "Strukturkan jawabanmu: definisi singkat, cara kerja, satu contoh nyata, lalu persamaan/perbedaan dengan konsep tetangga.",
+    );
+  } else if (outcome.state === "mastered") {
+    tips.push(
+      "Konsep ini sudah dikuasai. Jadwal tinjauan SM-2 akan memunculkannya lagi sebelum kamu lupa.",
+    );
+    if (outcome.next) tips.push(`Lanjut ke "${outcome.next.title}" selagi masih segar.`);
+  } else {
+    tips.push("Satu jawaban lolos lagi (skor minimal 95) akan membuat konsep ini Menguasai.");
+    tips.push("Coba jelaskan lagi tanpa melihat materi — kalau lancar, tandanya sudah nempel.");
+  }
+  if (lastDueCount > 0) {
+    tips.push(`Ada ${lastDueCount} tinjauan jatuh tempo menunggu di dashboard.`);
+  }
+  if (tips.length === 0) tips.push("Pertahankan ritmemu: satu topik fokus, lalu recall.");
+  return tips;
+}
+
+function renderAttemptResult(
+  concept: ConceptDetail,
+  outcome: AttemptOutcome,
+  semantic: SemanticGrade | null | undefined,
+): void {
+  $("#result-attempt-block").hidden = false;
+  $("#result-session-block").hidden = true;
+  $("#result-title").textContent = concept.concept.title;
+  const scoreEl = $("#result-score");
+  scoreEl.textContent = String(outcome.record.score);
+  scoreEl.classList.toggle("failed", !outcome.record.passed);
+  $("#result-state").textContent = STATE_LABELS[outcome.state] ?? outcome.state;
+  $("#result-verdict").textContent = outcome.record.passed
+    ? outcome.state === "mastered"
+      ? "Luar biasa — konsep ini sudah kamu kuasai. Materi berikutnya terbuka."
+      : "Lolos. Satu lagi jawaban dengan skor minimal 95 akan membuat konsep ini Menguasai."
+    : "Belum lolos. Butuh skor minimal 95 untuk bisa lanjut — baca lagi materinya, fokus pada istilah yang belum muncul, lalu coba lagi.";
+  $("#result-next").textContent = outcome.next
+    ? `Berikutnya: ${outcome.next.title}`
+    : "Tidak ada konsep berikutnya di jalur ini untuk sekarang.";
+  const aiEl = $("#result-ai");
+  if (semantic === undefined) {
+    aiEl.hidden = false;
+    aiEl.textContent = "AI Coach sedang menganalisis jawabanmu...";
+  } else if (semantic) {
+    aiEl.hidden = false;
+    aiEl.textContent = `AI Coach (formatif): ${semantic.feedback} Skor semantik ${semantic.score}/100.`;
+  } else {
+    aiEl.hidden = true;
+  }
+  const nextBtn = $("#result-next-btn") as HTMLButtonElement;
+  nextBtn.hidden = !outcome.next;
+  if (outcome.next) nextBtn.textContent = `Lanjut: ${outcome.next.title}`;
+  ($("#result-retry-btn") as HTMLButtonElement).hidden = outcome.state === "mastered";
+  ($("#result-lesson-btn") as HTMLButtonElement).hidden = !concept.concept.topic;
+  renderSuggestions(buildAttemptSuggestions(outcome, semantic ?? null));
+}
+
+function showSessionResult(): void {
+  const attempts = sessionAttempts;
+  const passes = sessionPasses;
+  const mastered = [...sessionMastered];
+  sessionAttempts = 0;
+  sessionPasses = 0;
+  sessionMastered.length = 0;
+
+  $("#result-attempt-block").hidden = true;
+  $("#result-session-block").hidden = false;
+  $("#result-title").textContent = "Sesi Belajarmu Selesai";
+  $("#session-attempts").textContent = String(attempts);
+  $("#session-passes").textContent = String(passes);
+  $("#session-mastered").textContent = String(mastered.length);
+  ($("#result-next-btn") as HTMLButtonElement).hidden = true;
+  ($("#result-retry-btn") as HTMLButtonElement).hidden = true;
+  ($("#result-lesson-btn") as HTMLButtonElement).hidden = true;
+
+  const tips: string[] = [];
+  if (attempts === 0) {
+    tips.push(
+      "Kamu belum mengerjakan soal di sesi ini. Mulai dari topik pertama yang terbuka di peta jalur, pahami materinya, lalu jawab soalnya.",
+    );
+  } else {
+    if (mastered.length > 0) {
+      tips.push(
+        `Kamu menuntaskan: ${mastered.join(", ")}. Beri jeda sebentar, lalu lanjut ke konsep berikutnya saat siap.`,
+      );
+    }
+    if (passes < attempts) {
+      tips.push(
+        "Untuk soal yang belum lolos, baca ulang materinya besok lalu coba lagi — pengulangan berjarak membuat ingatan awet.",
+      );
+    }
+    if (passes === attempts && attempts > 0) {
+      tips.push("Semua soal sesi ini lolos. Naikkan tantangannya dengan membuka bab berikutnya.");
+    }
+  }
+  if (lastDueCount > 0) {
+    tips.push(`${lastDueCount} tinjauan jatuh tempo menunggu di dashboard.`);
+  }
+  if (tips.length === 0) {
+    tips.push("Ritme bagus. Konsistensi singkat tiap hari mengalahkan sesi maraton sesekali.");
+  }
+  renderSuggestions(tips);
+  showPage("page-result");
+  updateProgressDots(4);
+}
+
 async function handleRecall(e: SubmitEvent): Promise<void> {
   e.preventDefault();
   if (!activeConcept) return;
   const answerEl = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
   const errorEl = $("#recall-error");
   const answer = answerEl?.value.trim() ?? "";
-  const aiEl = $("#recall-ai");
 
   try {
     const concept = activeConcept;
@@ -1307,23 +1469,16 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
       { method: "POST", body: JSON.stringify({ answer }) },
     );
 
-    $("#recall-result").hidden = false;
-    errorEl.hidden = true;
-    $("#recall-score").textContent = outcome.record.passed
-      ? `Lolos — skor ${outcome.record.score}/100`
-      : `Belum lolos — skor ${outcome.record.score}/100`;
-    const stateEl = $("#recall-state");
-    stateEl.textContent = STATE_LABELS[outcome.state] ?? outcome.state;
-    $("#recall-next").textContent = outcome.record.passed
-      ? outcome.next
-        ? `Berikutnya: ${outcome.next.title}.`
-        : "Jalur awal selesai. Kamu bisa meninjau konsep mana pun."
-      : `Belum lolos — butuh skor minimal 95 untuk bisa lanjut. Baca lagi materinya di atas, lalu coba lagi.`;
-
-    if (aiEl) {
-      aiEl.hidden = false;
-      aiEl.textContent = "AI Coach sedang menganalisis jawabanmu...";
+    sessionAttempts += 1;
+    if (outcome.record.passed) sessionPasses += 1;
+    if (outcome.state === "mastered" && !sessionMastered.includes(concept.concept.title)) {
+      sessionMastered.push(concept.concept.title);
     }
+    lastOutcomeNext = outcome.next ?? null;
+    renderAttemptResult(concept, outcome, undefined);
+    showPage("page-result");
+    updateProgressDots(4);
+
     const semantic = await api<SemanticGrade>("/ai/grade", {
       method: "POST",
       body: JSON.stringify({
@@ -1333,17 +1488,7 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
         answer,
       }),
     }).catch(() => null);
-
-    if (aiEl) {
-      if (semantic) {
-        const missing = semantic.missing_terms.length > 0
-          ? ` Istilah yang belum muncul: ${semantic.missing_terms.slice(0, 4).join(", ")}.`
-          : "";
-        aiEl.textContent = `AI Coach (formatif, bukan penentu mastery): ${semantic.feedback} Skor semantik ${semantic.score}/100, cakupan ${Math.round(semantic.coverage * 100)}%.${missing}`;
-      } else {
-        aiEl.hidden = true;
-      }
-    }
+    renderAttemptResult(concept, outcome, semantic);
 
     if (answerEl) answerEl.value = "";
     await loadDashboard(); // Refresh stats, review queue, peta, konsep, dan AI insight
@@ -1414,9 +1559,21 @@ async function init(): Promise<void> {
 
   // Recall
   $("#recall-form").addEventListener("submit", handleRecall);
-  $("#recall-again").addEventListener("click", () => {
-    const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
-    answer?.focus();
+  $("#finish-session-btn").addEventListener("click", showSessionResult);
+  $("#result-home-btn").addEventListener("click", () => {
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("#result-retry-btn").addEventListener("click", () => {
+    if (activeConcept) openRecall(activeConcept);
+  });
+  $("#result-lesson-btn").addEventListener("click", () => {
+    const c = activeConcept?.concept;
+    if (c?.topic) void openLesson(c.track, c.topic);
+  });
+  $("#result-next-btn").addEventListener("click", () => {
+    if (lastOutcomeNext) openRecallProgress(lastOutcomeNext);
   });
   // Top-right hamburger menu (Akun / Pengaturan / Bantuan).
   const topbarMenu = $("#topbar-menu");
@@ -1455,9 +1612,6 @@ async function init(): Promise<void> {
     e.preventDefault();
     if (currentUser) {
       closeOpenOverlays();
-      $("#map-panel").hidden = true;
-      $("#lesson-panel").hidden = true;
-      $("#recall-panel").hidden = true;
       showPage("page-dashboard");
       updateProgressDots(4);
       $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1469,16 +1623,16 @@ async function init(): Promise<void> {
   // Exit from lesson/recall subpanels back to the dashboard summary
   // (forgiving a misclick deep inside a topic).
   const exitToSummary = () => {
-    $("#lesson-panel").hidden = true;
-    $("#recall-panel").hidden = true;
+    showPage("page-dashboard");
+    updateProgressDots(4);
     $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   $("#lesson-back").addEventListener("click", exitToSummary);
   $("#recall-exit").addEventListener("click", exitToSummary);
 
   $("#map-back").addEventListener("click", () => {
-    $("#map-panel").hidden = true;
-    $("#lesson-panel").hidden = true;
+    showPage("page-dashboard");
+    updateProgressDots(4);
     $("#dashboard-tracks").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
