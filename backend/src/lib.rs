@@ -6,7 +6,7 @@ pub mod learning;
 pub mod persistence;
 pub mod security;
 
-use sqlx::PgPool;
+use sqlx::{PgPool, pool::PoolOptions};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -20,11 +20,17 @@ impl AppState {
             "postgresql://domain:domain@localhost:5432/domain?sslmode=disable".to_string()
         });
 
-        let pool = PgPool::connect(&database_url).await?;
+        // Serverless-friendly pool: small pool, fast timeouts
+        let pool = PoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(std::time::Duration::from_secs(10))
+            .idle_timeout(std::time::Duration::from_secs(10))
+            .connect(&database_url)
+            .await?;
         let repo = persistence::PostgresRepo::new(pool.clone());
 
-        // Run migrations
-        repo.migrate().await?;
+        // Skip migrations on serverless (run manually via Neon SQL Editor)
+        // repo.migrate().await?;
 
         Ok(Self {
             engine: learning::LearningEngine::new(repo.clone()),

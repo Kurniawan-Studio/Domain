@@ -23,7 +23,10 @@ impl PostgresRepo {
     }
 
     pub async fn migrate(&self) -> Result<(), sqlx::Error> {
-        sqlx::migrate!("./migrations").run(&self.pool).await?;
+        // Only run migrations if explicitly enabled (not on Vercel serverless cold starts)
+        if std::env::var("RUN_MIGRATIONS").ok().as_deref() == Some("1") {
+            sqlx::migrate!("./migrations").run(&self.pool).await?;
+        }
         Ok(())
     }
 
