@@ -27,29 +27,6 @@ pub fn router(state: AppState) -> Router {
     security::apply_security_layers(routes(state), RateLimiter::from_env())
 }
 
-pub async fn forgot_password(
-    State(state): State<AppState>,
-    Json(body): Json<ForgotPasswordRequest>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    match state.engine.forgot_password(&body.email).await {
-        Ok(_) => Ok(Json(serde_json::json!({ "ok": true }))),
-        Err(e) => Err(engine_error(e)),
-    }
-}
-
-
-
-pub async fn reset_password(
-    State(state): State<AppState>,
-    Json(body): Json<ResetPasswordRequest>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    match state.engine.reset_password(&body.code, &body.new_password).await {
-        Ok(_) => Ok(Json(serde_json::json!({ "ok": true }))),
-        Err(e) => Err(engine_error(e)),
-    }
-}
-
-
 fn routes(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
@@ -61,8 +38,6 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/concepts/{id}/introduce", post(introduce))
         .route("/api/v1/concepts/{id}/attempts", post(submit_attempt))
         .route("/api/v1/goal", post(set_goal))
-        .route("/api/v1/auth/forgot_password", post(forgot_password))
-        .route("/api/v1/auth/reset_password", post(reset_password))
         .route(
             "/api/v1/tracks/{track}/select",
             post(select_track).delete(cancel_track),
@@ -247,17 +222,6 @@ struct SelectTrackRequest {
     track: String,
 }
 
-#[derive(Deserialize)]
-struct ForgotPasswordRequest {
-    email: String,
-}
-
-#[derive(Deserialize)]
-struct ResetPasswordRequest {
-    code: String,
-    new_password: String,
-}
-
 async fn list_tracks(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -314,7 +278,6 @@ async fn select_track(
         Err(e) => Err(engine_error(e)),
     }
 }
-
 
 async fn cancel_track(
     State(state): State<AppState>,

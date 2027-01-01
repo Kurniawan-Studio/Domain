@@ -21,7 +21,7 @@ name = "local-server"
 path = "backend/src/bin/local_server.rs"
 
 [dependencies]
-axum = { version = "0.8", features = ["json", "macros"] }
+axum = { version = "0.8", features = ["json"] }
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -39,9 +39,6 @@ rand = { version = "0.8", features = ["std"] }
 hmac = "0.12"
 sha2 = "0.10"
 thiserror = "1.0"
-fastrand = "2.0"
-scrypt = { version = "0.12.0-rc.10" }
-subtle = "2.0"
 
 [profile.release]
 codegen-units = 1

@@ -13,12 +13,14 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.18",
     "typescript": "^5.9.3",
     "vite": "^7.1.7"
   },
   "dependencies": {
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1"
   }
 }

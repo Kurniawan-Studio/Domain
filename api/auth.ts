@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { getPool } from '../backend-ts/db.js';
 import {
   DUMMY_PASSWORD_HASH,
@@ -21,6 +21,14 @@ import {
   verifyPassword,
 } from '../backend-ts/security.js';
 import { enforceRateLimit } from '../backend-ts/rate-limit.js';
+import { sendMail } from '../backend-ts/mailer.js';
+import {
+  buildResetEmail,
+  generateResetCode,
+  hashResetCode,
+  isValidResetCode,
+  normalizeResetCode,
+} from '../backend-ts/password-reset.js';
 import {
   isUuid,
   validateEmail,
@@ -380,39 +388,135 @@ async function handleForgotPassword(req: RequestLike, res: ResponseLike, method:
   const email = validateEmail(body.email);
   if (!email.ok) return json(res, 422, { error: email.error });
 
-  // Rate limit: 3 requests per hour per IP
-  if (!(await enforceRateLimit(req, res, { bucket: 'forgot-password', limit: 3, windowSeconds: 3600 }))) {
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'forgot-password-ip',
+      limit: 5,
+      windowSeconds: 3600,
+    }))
+  ) {
+    return;
+  }
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'forgot-password-email',
+      limit: 3,
+      windowSeconds: 900,
+      subject: email.value,
+    }))
+  ) {
     return;
   }
 
-  await apiForgotPassword(email.value);
-  // Always return success to not reveal if email exists
-  return json(res, 200, { ok: true, message: 'Jika email terdaftar, kode reset akan dikirim' });
+  const pool = getPool();
+  const user = await findUserByEmail(email.value);
+  if (user) {
+    const code = generateResetCode();
+    const tokenHash = hashResetCode(code);
+    try {
+      await pool.query(
+        `UPDATE password_reset_tokens
+            SET used_at = NOW()
+          WHERE user_id = $1 AND used_at IS NULL`,
+        [user.id],
+      );
+      await pool.query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, NOW() + INTERVAL '1 hour')`,
+        [user.id, tokenHash],
+      );
+      const mail = buildResetEmail(code);
+      await sendMail({ to: email.value, ...mail });
+    } catch (error) {
+      // Never log the code or reveal whether the email exists.
+      console.error('password reset email failed', (error as Error)?.message || 'unknown error');
+      try {
+        await pool.query(
+          `UPDATE password_reset_tokens SET used_at = NOW() WHERE token_hash = $1`,
+          [tokenHash],
+        );
+      } catch {
+        // Best-effort cleanup; the token already expires automatically.
+      }
+    }
+  }
+
+  return json(res, 200, {
+    ok: true,
+    message: 'Jika email terdaftar, kode reset sudah dikirim.',
+  });
 }
 
 async function handleResetPassword(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
   if (method !== 'POST') return methodNotAllowed(res);
   const body = parseBody(req);
-  const code = String(body.code ?? '').trim();
-  const newPassword = String(body.new_password ?? '').trim();
-
-  if (!code || code.length !== 32) {
+  const code = normalizeResetCode(body.code);
+  if (!isValidResetCode(code)) {
     return json(res, 422, { error: 'Kode reset harus 32 karakter' });
   }
-  if (!newPassword || newPassword.length < 8) {
-    return json(res, 422, { error: 'Password minimal 8 karakter' });
+  const nextPassword = validatePassword(body.new_password, 'Kata sandi baru');
+  if (!nextPassword.ok) {
+    return json(res, 422, { error: nextPassword.error });
   }
-
-  // Rate limit: 5 attempts per hour per IP
-  if (!(await enforceRateLimit(req, res, { bucket: 'reset-password', limit: 5, windowSeconds: 3600 }))) {
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'reset-password',
+      limit: 10,
+      windowSeconds: 900,
+    }))
+  ) {
     return;
   }
 
+  const tokenHash = hashResetCode(code);
+  const passwordHash = hashPassword(nextPassword.value);
+  const pool = getPool();
+  const client = await pool.connect();
   try {
-    await apiResetPassword(code, body.new_password);
-    return json(res, 200, { ok: true, message: 'Password berhasil direset' });
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT id, user_id
+         FROM password_reset_tokens
+        WHERE token_hash = $1
+          AND used_at IS NULL
+          AND expires_at > NOW()
+        FOR UPDATE`,
+      [tokenHash],
+    );
+    const token = found.rows[0];
+    if (!token) {
+      await client.query('ROLLBACK');
+      return json(res, 400, { error: 'Kode reset tidak valid atau sudah kedaluwarsa' });
+    }
+
+    await client.query(
+      `UPDATE users
+          SET password_hash = $2, updated_at = NOW()
+        WHERE id = $1`,
+      [token.user_id, passwordHash],
+    );
+    await client.query(
+      `UPDATE password_reset_tokens
+          SET used_at = NOW()
+        WHERE user_id = $1 AND used_at IS NULL`,
+      [token.user_id],
+    );
+    await client.query(
+      `UPDATE refresh_tokens
+          SET revoked_at = NOW()
+        WHERE user_id = $1 AND revoked_at IS NULL`,
+      [token.user_id],
+    );
+    await client.query('COMMIT');
+    return json(res, 200, {
+      ok: true,
+      message: 'Kata sandi berhasil direset. Silakan masuk.',
+    });
   } catch (error) {
-    return json(res, 400, { error: (error as Error).message });
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
@@ -422,80 +526,6 @@ async function handleVerify(req: RequestLike, res: ResponseLike, method: string)
   const payload = token ? verifyJwt(token) : null;
   if (!payload) return json(res, 401, { valid: false });
   return json(res, 200, { valid: true, sub: payload.sub });
-}
-
-// API helper for frontend calls
-const API = "/api/v1";
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(init?.headers as Record<string, string> ?? {}),
-  };
-  const accessToken = localStorage.getItem("domain_access_token");
-  if (accessToken) {
-    headers["Authorization"] = `Bearer ${accessToken}`;
-  }
-
-  const noRefresh =
-    path === "/auth/login" || path === "/auth/register" || path === "/auth/refresh";
-  const res = await fetch(`${API}${path}`, {
-    headers,
-    ...init,
-  });
-
-  if (res.status === 401) {
-    const refreshToken = localStorage.getItem("domain_refresh_token");
-    if (refreshToken) {
-      try {
-        const refreshed = await fetch(`${API}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        });
-        if (refreshed.ok) {
-          const data = await refreshed.json();
-          localStorage.setItem("domain_access_token", data.access_token);
-          if (data.refresh_token) {
-            localStorage.setItem("domain_refresh_token", data.refresh_token);
-          }
-          return api<T>(path, init);
-        }
-      } catch {
-        // ignore
-      }
-    }
-    throw new Error("Sesi berakhir, silakan login lagi");
-  }
-
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const body = await res.json();
-      if (body.error) detail = body.error;
-    } catch {
-      // keep status text
-    }
-    throw new Error(detail);
-  }
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return (await res.json()) as T;
-}
-
-async function apiForgotPassword(email: string): Promise<void> {
-  await api("/auth/forgot_password", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}
-
-async function apiResetPassword(code: string, newPassword: string): Promise<void> {
-  await api("/auth/reset_password", {
-    method: "POST",
-    body: JSON.stringify({ code, new_password: newPassword }),
-  });
 }
 
 export default async function handler(req: RequestLike, res: ResponseLike): Promise<void> {

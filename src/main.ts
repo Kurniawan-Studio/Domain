@@ -260,7 +260,11 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const noRefresh =
-    path === "/auth/login" || path === "/auth/register" || path === "/auth/refresh";
+    path === "/auth/login" ||
+    path === "/auth/register" ||
+    path === "/auth/refresh" ||
+    path === "/auth/forgot_password" ||
+    path === "/auth/reset_password";
   const res = await fetch(`${API}${path}`, {
     headers,
     ...init,
@@ -432,6 +436,7 @@ type PageId =
   | "page-topic"
   | "page-level"
   | "page-auth"
+  | "page-forgot"
   | "page-dashboard"
   | "page-map"
   | "page-lesson"
@@ -446,6 +451,7 @@ function showPage(pageId: PageId): void {
     "page-topic",
     "page-level",
     "page-auth",
+    "page-forgot",
     "page-dashboard",
     "page-map",
     "page-lesson",
@@ -721,6 +727,98 @@ async function handleRegister(e: SubmitEvent): Promise<void> {
   } finally {
     btn.disabled = false;
     btn.textContent = "Buat Akun";
+  }
+}
+
+function openForgotPage(): void {
+  const loginEmail = ($("#login-email") as HTMLInputElement).value.trim();
+  if (loginEmail) ($("#forgot-email") as HTMLInputElement).value = loginEmail;
+  $("#forgot-request-form").classList.remove("hidden");
+  $("#forgot-reset-form").classList.add("hidden");
+  $("#forgot-request-error").hidden = true;
+  $("#forgot-reset-error").hidden = true;
+  $("#forgot-status").hidden = true;
+  ($("#forgot-send-btn") as HTMLButtonElement).textContent = "Kirim Kode";
+  showPage("page-forgot");
+  ($("#forgot-email") as HTMLInputElement).focus();
+}
+
+async function handleForgotRequest(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  const email = ($("#forgot-email") as HTMLInputElement).value.trim();
+  const btn = $("#forgot-send-btn") as HTMLButtonElement;
+  const errorEl = $("#forgot-request-error");
+  const statusEl = $("#forgot-status");
+  errorEl.hidden = true;
+  statusEl.hidden = true;
+  btn.disabled = true;
+  btn.textContent = "Mengirim...";
+  try {
+    const result = await api<{ ok: boolean; message?: string }>("/auth/forgot_password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+    statusEl.hidden = false;
+    statusEl.textContent =
+      result.message || "Jika email terdaftar, kode reset sudah dikirim. Cek inbox atau spam.";
+    $("#forgot-reset-form").classList.remove("hidden");
+    btn.textContent = "Kirim Ulang Kode";
+    ($("#forgot-code") as HTMLInputElement).focus();
+  } catch (error) {
+    errorEl.hidden = false;
+    errorEl.textContent = (error as Error).message;
+    btn.textContent = "Kirim Kode";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleForgotReset(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  const code = ($("#forgot-code") as HTMLInputElement).value.replace(/\s+/g, "").toUpperCase();
+  const newPassword = ($("#forgot-new-password") as HTMLInputElement).value;
+  const confirmPassword = ($("#forgot-confirm-password") as HTMLInputElement).value;
+  const btn = $("#forgot-reset-btn") as HTMLButtonElement;
+  const errorEl = $("#forgot-reset-error");
+  errorEl.hidden = true;
+
+  if (code.length !== 32) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Kode reset harus 32 karakter";
+    return;
+  }
+  if (newPassword.length < 8) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Kata sandi baru minimal 8 karakter";
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Ulangi kata sandi tidak sama";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+  try {
+    await api<{ ok: boolean; message?: string }>("/auth/reset_password", {
+      method: "POST",
+      body: JSON.stringify({ code, new_password: newPassword }),
+    });
+    const email = ($("#forgot-email") as HTMLInputElement).value.trim();
+    ($("#forgot-reset-form") as HTMLFormElement).reset();
+    if (email) ($("#login-email") as HTMLInputElement).value = email;
+    toggleAuthMode(false);
+    showPage("page-auth");
+    updateProgressDots(3);
+    ($("#login-password") as HTMLInputElement).focus();
+    showToast("Kata sandi berhasil direset. Silakan masuk.", "success");
+  } catch (error) {
+    errorEl.hidden = false;
+    errorEl.textContent = (error as Error).message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Reset Kata Sandi";
   }
 }
 
@@ -1572,14 +1670,22 @@ async function init(): Promise<void> {
   // Auth page
   $("#login-form").addEventListener("submit", handleLogin);
   $("#register-form").addEventListener("submit", handleRegister);
-  let authShowingRegister = false;
   // Next mode is the opposite of what is currently visible: if the login
   // form is showing, switch to register (and vice versa).
   $("#auth-toggle").addEventListener("click", () => {
-    authShowingRegister = !authShowingRegister;
-    toggleAuthMode(authShowingRegister);
+    toggleAuthMode(!authShowingRegister);
   });
   $("#auth-back").addEventListener("click", handleAuthBack);
+
+  // Forgot / reset password page
+  $("#login-forgot").addEventListener("click", openForgotPage);
+  $("#forgot-request-form").addEventListener("submit", handleForgotRequest);
+  $("#forgot-reset-form").addEventListener("submit", handleForgotReset);
+  $("#forgot-back").addEventListener("click", () => {
+    toggleAuthMode(false);
+    showPage("page-auth");
+    updateProgressDots(3);
+  });
 
   // Dashboard
   $("#logout-btn").addEventListener("click", logout);

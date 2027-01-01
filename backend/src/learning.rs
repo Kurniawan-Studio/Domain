@@ -1,10 +1,8 @@
 use crate::catalog::{ChapterDef, TRACKS, TrackDef};
 use crate::domain::{AttemptRecord, Concept, ConceptProgress, KnowledgeState, Quality};
-use crate::persistence::PasswordResetTokenRow;
 use crate::learning::spaced_repetition::Sm2Scheduler;
 use crate::persistence::PostgresRepo;
 use chrono::Utc;
-use fastrand::usize;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
@@ -1158,73 +1156,6 @@ impl LearningEngine {
             ready: true,
             selected: true,
         })
-    }
-
-    /// Forgot password: generate 32-char reset code and send via email
-    pub async fn forgot_password(
-        &self,
-        email: &str,
-    ) -> Result<(), EngineError> {
-        let user = self.repo.find_user_by_email(email).await?;
-        if user.is_none() {
-            // Don't reveal if email exists
-            return Ok(());
-        }
-        let user = user.unwrap();
-        
-        // Generate 32-char reset code
-        let code: String = (0..32).map(|_| {
-            const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-            let idx = usize(..CHARSET.len());
-            CHARSET[idx] as char
-        }).collect();
-        
-        // Hash the code for storage
-        use sha2::{Sha256, Digest};
-        let mut hasher = Sha256::new();
-        hasher.update(code.as_bytes());
-        let token_hash = format!("{:x}", hasher.finalize());
-        
-        // Expires in 1 hour
-        let expires_at = Utc::now() + chrono::Duration::hours(1);
-        
-        // Store hash and code
-        self.repo.create_password_reset_token(user.id, &token_hash, &code, expires_at).await?;
-        
-        // TODO: Send email with code
-        // For now, log it (remove in production)
-        eprintln!("Password reset code for {}: {}", email, code);
-        
-        Ok(())
-    }
-
-    /// Reset password with 32-char code
-    pub async fn reset_password(
-        &self,
-        code: &str,
-        new_password: &str,
-    ) -> Result<(), EngineError> {
-        // Hash the provided code
-        use sha2::{Sha256, Digest};
-        let mut hasher = Sha256::new();
-        hasher.update(code.as_bytes());
-        let token_hash = format!("{:x}", hasher.finalize());
-        
-        // Find valid token
-        let token = self.repo.find_valid_password_reset_token(&token_hash).await?;
-        let token = token.ok_or_else(|| EngineError::Validation("Kode reset tidak valid atau sudah kadaluarsa".into()))?;
-        
-        // Hash new password
-        let password_hash = crate::security::hash_password(new_password);
-        
-        // Update user password
-        self.repo.update_user_password(token.user_id, &password_hash).await?;
-        
-        // Mark token as used
-        let token_hash = format!("{:x}", Sha256::digest(code.as_bytes()));
-        self.repo.mark_password_reset_token_used(&token_hash).await?;
-        
-        Ok(())
     }
 
     /// Cancel the active track selection. Progress (concept states,

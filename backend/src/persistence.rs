@@ -30,46 +30,6 @@ impl PostgresRepo {
         Ok(())
     }
 
-    // Password reset tokens
-    pub async fn create_password_reset_token(&self, user_id: Uuid, token_hash: &str, code: &str, expires_at: DateTime<Utc>) -> Result<(), EngineError> {
-        sqlx::query(
-            r#"INSERT INTO password_reset_tokens (user_id, token_hash, code, expires_at)
-               VALUES ($1, $2, $3, $4)"#,
-        )
-        .bind(user_id)
-        .bind(token_hash)
-        .bind(code)
-        .bind(expires_at)
-        .execute(&self.pool)
-        .await
-        .map_err(EngineError::from)?;
-        Ok(())
-    }
-
-    pub async fn find_valid_password_reset_token(&self, token_hash: &str) -> Result<Option<PasswordResetTokenRow>, EngineError> {
-        let row = sqlx::query_as::<_, PasswordResetTokenRow>(
-            r#"SELECT id, user_id, token_hash, code, expires_at, used_at, created_at
-               FROM password_reset_tokens
-               WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()"#,
-        )
-        .bind(token_hash)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(EngineError::from)?;
-        Ok(row)
-    }
-
-    pub async fn mark_password_reset_token_used(&self, token_hash: &str) -> Result<(), EngineError> {
-        sqlx::query(
-            r#"UPDATE password_reset_tokens SET used_at = NOW() WHERE token_hash = $1"#,
-        )
-        .bind(token_hash)
-        .execute(&self.pool)
-        .await
-        .map_err(EngineError::from)?;
-        Ok(())
-    }
-
     // Users
     pub async fn find_user_by_email(&self, email: &str) -> Result<Option<UserRow>, EngineError> {
         let row = sqlx::query_as::<_, UserRow>(
@@ -93,18 +53,6 @@ impl PostgresRepo {
         .await
         .map_err(EngineError::from)?;
         Ok(row)
-    }
-
-    pub async fn update_user_password(&self, user_id: Uuid, password_hash: &str) -> Result<(), EngineError> {
-        sqlx::query(
-            r#"UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2"#,
-        )
-        .bind(password_hash)
-        .bind(user_id)
-        .execute(&self.pool)
-        .await
-        .map_err(EngineError::from)?;
-        Ok(())
     }
 
     pub async fn create_user(&self, user: &NewUser) -> Result<UserRow, EngineError> {
@@ -449,17 +397,6 @@ pub struct RefreshTokenRow {
     pub expires_at: chrono::DateTime<chrono::Utc>,
     pub revoked_at: Option<chrono::DateTime<chrono::Utc>>,
     pub replaced_by_token: Option<String>,
-    pub created_at: chrono::DateTime<chrono::Utc>,
-}
-
-#[derive(Debug, sqlx::FromRow)]
-pub struct PasswordResetTokenRow {
-    pub id: Uuid,
-    pub user_id: Uuid,
-    pub token_hash: String,
-    pub code: String,
-    pub expires_at: chrono::DateTime<chrono::Utc>,
-    pub used_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 

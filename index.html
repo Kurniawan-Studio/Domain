@@ -195,6 +195,9 @@
               <label class="label" for="login-password">Kata Sandi</label>
             </div>
             <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••" required />
+            <p class="auth-link auth-link--right">
+              <button type="button" id="login-forgot" class="link-btn">Lupa sandi?</button>
+            </p>
             <p id="login-error" class="error" role="alert" hidden></p>
             <button type="submit" class="btn btn-block">Masuk</button>
           </form>
@@ -226,6 +229,38 @@
             <button type="button" class="btn btn-quiet btn-block" id="auth-back">← Kembali</button>
             <button type="button" class="btn btn-quiet btn-block hidden" id="auth-skip" style="display: none;">Lewati (Offline)</button>
           </div>
+        </section>
+
+        <!-- PAGE: FORGOT / RESET PASSWORD -->
+        <section class="panel reveal hidden" id="page-forgot" aria-labelledby="forgot-title" hidden>
+          <div class="hero">
+            <span class="eyebrow">Lupa Sandi</span>
+            <h1 id="forgot-title">Atur ulang kata sandimu.</h1>
+          </div>
+
+          <form id="forgot-request-form" class="auth-form">
+            <label class="label" for="forgot-email">Email</label>
+            <input type="email" id="forgot-email" autocomplete="email" placeholder="kamu@contoh.com" required />
+            <p class="hint">Kami kirim kode 32 karakter ke emailmu.</p>
+            <p id="forgot-status" class="success" role="status" hidden></p>
+            <p id="forgot-request-error" class="error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-block" id="forgot-send-btn">Kirim Kode</button>
+          </form>
+
+          <form id="forgot-reset-form" class="auth-form hidden">
+            <label class="label" for="forgot-code">Kode Reset</label>
+            <input type="text" id="forgot-code" autocomplete="one-time-code" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="Tempel kode 32 karakter" maxlength="80" required />
+            <label class="label" for="forgot-new-password">Kata Sandi Baru</label>
+            <input type="password" id="forgot-new-password" autocomplete="new-password" placeholder="Minimal 8 karakter" minlength="8" required />
+            <label class="label" for="forgot-confirm-password">Ulangi Kata Sandi Baru</label>
+            <input type="password" id="forgot-confirm-password" autocomplete="new-password" placeholder="Ulangi kata sandi baru" minlength="8" required />
+            <p id="forgot-reset-error" class="error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-block" id="forgot-reset-btn">Reset Kata Sandi</button>
+          </form>
+
+          <p class="auth-link">
+            <button type="button" id="forgot-back" class="link-btn">← Kembali ke masuk</button>
+          </p>
         </section>
 
         <!-- PAGE 4: DASHBOARD -->
