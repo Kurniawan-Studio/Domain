@@ -556,6 +556,7 @@ export default async function handler(req: RequestLike, res: ResponseLike): Prom
       case 'profile':
         return await handleProfile(req, res, method);
       case 'verify':
+        return await handleVerify(req, res, method);
       default:
         return json(res, 404, { error: 'Unknown auth action' });
     }
