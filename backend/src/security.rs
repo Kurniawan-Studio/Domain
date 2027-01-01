@@ -1,8 +1,11 @@
+use base64;
+use scrypt;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+use subtle;
 
 use axum::{
     extract::{Request, State},
@@ -25,6 +28,9 @@ const DEFAULT_WINDOW: Duration = Duration::from_secs(60);
 
 /// Entries retained before stale clients are evicted wholesale.
 const MAX_TRACKED_CLIENTS: usize = 10_000;
+
+/// Scrypt key length (64 bytes = 512 bits)
+const SCRYPT_KEYLEN: usize = 64;
 
 /// Response headers applied to every backend response, including errors.
 /// Deliberately static: no per-request allocation, no reflected input.
@@ -208,6 +214,49 @@ pub fn apply_security_layers(router: axum::Router, limiter: RateLimiter) -> axum
             REQUEST_TIMEOUT,
         ))
         .layer(axum::middleware::from_fn(security_headers))
+}
+
+/// Generate cryptographically secure random bytes
+fn random_bytes(len: usize) -> Vec<u8> {
+    let mut bytes = vec![0u8; len];
+    fastrand::fill(&mut bytes);
+    bytes
+}
+
+/// Hash a password using scrypt (compatible with TypeScript implementation)
+pub fn hash_password(password: &str) -> String {
+    let salt = random_bytes(16);
+    let mut derived = vec![0u8; SCRYPT_KEYLEN];
+    let params = scrypt::Params::new(14, 8, 1).unwrap();
+    scrypt::scrypt(password.as_bytes(), &salt, &params, &mut derived).unwrap();
+    format!("scrypt${}${}", base64::encode(&salt), base64::encode(&derived))
+}
+
+/// Verify a password against a stored scrypt hash
+pub fn verify_password(password: &str, stored: Option<&str>) -> bool {
+    let stored = match stored {
+        Some(s) => s,
+        None => return false,
+    };
+    let parts: Vec<&str> = stored.split('$').collect();
+    if parts.len() != 3 || parts[0] != "scrypt" {
+        return false;
+    }
+    let salt = match base64::decode(parts[1]) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let expected = match base64::decode(parts[2]) {
+        Ok(e) => e,
+        Err(_) => return false,
+    };
+    if expected.len() == 0 || salt.len() < 8 {
+        return false;
+    }
+    let mut actual = vec![0u8; expected.len()];
+    let params = scrypt::Params::new(14, 8, 1).unwrap();
+    scrypt::scrypt(password.as_bytes(), &salt, &params, &mut actual).unwrap();
+    actual.len() == expected.len() && subtle::ConstantTimeEq::ct_eq(&actual[..], &expected[..]).unwrap_u8() == 1
 }
 
 #[cfg(test)]

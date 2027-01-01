@@ -374,12 +374,128 @@ async function handleProfile(req: RequestLike, res: ResponseLike, method: string
   });
 }
 
+async function handleForgotPassword(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
+  if (method !== 'POST') return methodNotAllowed(res);
+  const body = parseBody(req);
+  const email = validateEmail(body.email);
+  if (!email.ok) return json(res, 422, { error: email.error });
+
+  // Rate limit: 3 requests per hour per IP
+  if (!(await enforceRateLimit(req, res, { bucket: 'forgot-password', limit: 3, windowSeconds: 3600 }))) {
+    return;
+  }
+
+  await apiForgotPassword(email.value);
+  // Always return success to not reveal if email exists
+  return json(res, 200, { ok: true, message: 'Jika email terdaftar, kode reset akan dikirim' });
+}
+
+async function handleResetPassword(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
+  if (method !== 'POST') return methodNotAllowed(res);
+  const body = parseBody(req);
+  const code = String(body.code ?? '').trim();
+  const newPassword = String(body.new_password ?? '').trim();
+
+  if (!code || code.length !== 32) {
+    return json(res, 422, { error: 'Kode reset harus 32 karakter' });
+  }
+  if (!newPassword || newPassword.length < 8) {
+    return json(res, 422, { error: 'Password minimal 8 karakter' });
+  }
+
+  // Rate limit: 5 attempts per hour per IP
+  if (!(await enforceRateLimit(req, res, { bucket: 'reset-password', limit: 5, windowSeconds: 3600 }))) {
+    return;
+  }
+
+  try {
+    await apiResetPassword(code, body.new_password);
+    return json(res, 200, { ok: true, message: 'Password berhasil direset' });
+  } catch (error) {
+    return json(res, 400, { error: (error as Error).message });
+  }
+}
+
 async function handleVerify(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
   if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res);
   const token = bearerToken(req);
   const payload = token ? verifyJwt(token) : null;
   if (!payload) return json(res, 401, { valid: false });
   return json(res, 200, { valid: true, sub: payload.sub });
+}
+
+// API helper for frontend calls
+const API = "/api/v1";
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> ?? {}),
+  };
+  const accessToken = localStorage.getItem("domain_access_token");
+  if (accessToken) {
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  const noRefresh =
+    path === "/auth/login" || path === "/auth/register" || path === "/auth/refresh";
+  const res = await fetch(`${API}${path}`, {
+    headers,
+    ...init,
+  });
+
+  if (res.status === 401) {
+    const refreshToken = localStorage.getItem("domain_refresh_token");
+    if (refreshToken) {
+      try {
+        const refreshed = await fetch(`${API}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (refreshed.ok) {
+          const data = await refreshed.json();
+          localStorage.setItem("domain_access_token", data.access_token);
+          if (data.refresh_token) {
+            localStorage.setItem("domain_refresh_token", data.refresh_token);
+          }
+          return api<T>(path, init);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    throw new Error("Sesi berakhir, silakan login lagi");
+  }
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body.error) detail = body.error;
+    } catch {
+      // keep status text
+    }
+    throw new Error(detail);
+  }
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return (await res.json()) as T;
+}
+
+async function apiForgotPassword(email: string): Promise<void> {
+  await api("/auth/forgot_password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+async function apiResetPassword(code: string, newPassword: string): Promise<void> {
+  await api("/auth/reset_password", {
+    method: "POST",
+    body: JSON.stringify({ code, new_password: newPassword }),
+  });
 }
 
 export default async function handler(req: RequestLike, res: ResponseLike): Promise<void> {
@@ -403,10 +519,13 @@ export default async function handler(req: RequestLike, res: ResponseLike): Prom
         return await handleRevokeSession(req, res, method);
       case 'change_password':
         return await handleChangePassword(req, res, method);
+      case 'forgot_password':
+        return await handleForgotPassword(req, res, method);
+      case 'reset_password':
+        return await handleResetPassword(req, res, method);
       case 'profile':
         return await handleProfile(req, res, method);
       case 'verify':
-        return await handleVerify(req, res, method);
       default:
         return json(res, 404, { error: 'Unknown auth action' });
     }
