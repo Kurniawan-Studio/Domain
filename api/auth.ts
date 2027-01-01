@@ -321,21 +321,37 @@ async function handleChangePassword(
   const nextPassword = validatePassword(body.new_password, 'Kata sandi baru');
   if (!nextPassword.ok) return json(res, 422, { error: nextPassword.error });
 
-  const user = await findUserById(userId);
-  if (!user || !verifyPassword(currentPassword, user.password_hash)) {
-    return json(res, 401, { error: 'Kata sandi saat ini salah' });
-  }
+  const nextPasswordHash = hashPassword(nextPassword.value);
   const pool = getPool();
-  await pool.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [
-    userId,
-    hashPassword(nextPassword.value),
-  ]);
-  await pool.query(
-    `UPDATE refresh_tokens SET revoked_at = NOW()
-      WHERE user_id = $1 AND revoked_at IS NULL`,
-    [userId],
-  );
-  return json(res, 200, { ok: true });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      'SELECT password_hash FROM users WHERE id = $1 FOR UPDATE',
+      [userId],
+    );
+    const currentHash = found.rows[0]?.password_hash;
+    if (!currentHash || !verifyPassword(currentPassword, currentHash)) {
+      await client.query('ROLLBACK');
+      return json(res, 401, { error: 'Kata sandi saat ini salah' });
+    }
+    await client.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [
+      userId,
+      nextPasswordHash,
+    ]);
+    await client.query(
+      `UPDATE refresh_tokens SET revoked_at = NOW()
+        WHERE user_id = $1 AND revoked_at IS NULL`,
+      [userId],
+    );
+    await client.query('COMMIT');
+    return json(res, 200, { ok: true });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function handleProfile(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
@@ -488,6 +504,28 @@ async function handleResetPassword(req: RequestLike, res: ResponseLike, method: 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const candidate = await client.query(
+      `SELECT user_id
+         FROM password_reset_tokens
+        WHERE token_hash = $1
+          AND used_at IS NULL
+          AND expires_at > NOW()`,
+      [tokenHash],
+    );
+    const candidateUserId = candidate.rows[0]?.user_id;
+    if (!candidateUserId) {
+      await client.query('ROLLBACK');
+      return json(res, 400, { error: 'Kode reset tidak valid atau sudah kedaluwarsa' });
+    }
+    // Lock the user row first (same order as forgot-password) so concurrent
+    // reset/forgot requests serialize instead of deadlocking on token rows.
+    const lockedUser = await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [
+      candidateUserId,
+    ]);
+    if (lockedUser.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return json(res, 400, { error: 'Kode reset tidak valid atau sudah kedaluwarsa' });
+    }
     const found = await client.query(
       `SELECT id, user_id
          FROM password_reset_tokens

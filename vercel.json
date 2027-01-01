@@ -34,15 +34,18 @@
     { "source": "/api/v1/auth/verify", "destination": "/api/auth?action=verify" },
     { "source": "/api/v1/auth/forgot_password", "destination": "/api/auth?action=forgot_password" },
     { "source": "/api/v1/auth/reset_password", "destination": "/api/auth?action=reset_password" },
+    { "source": "/api/v1/auth/(.*)", "destination": "/api/auth?action=$1" },
 
     { "source": "/api/v1/ai/health", "destination": "/api/ai?action=health" },
     { "source": "/api/v1/ai/grade", "destination": "/api/ai?action=grade" },
     { "source": "/api/v1/ai/insight", "destination": "/api/ai?action=insight" },
     { "source": "/api/v1/ai/plan", "destination": "/api/ai?action=plan" },
+    { "source": "/api/v1/ai/(.*)", "destination": "/api/ai?action=$1" },
 
     { "source": "/api/v1/platform/overview", "destination": "/api/platform?action=overview" },
     { "source": "/api/v1/platform/users/(.*)", "destination": "/api/platform?action=user&id=$1" },
     { "source": "/api/v1/platform/users", "destination": "/api/platform?action=users" },
+    { "source": "/api/v1/platform/(.*)", "destination": "/api/platform?action=$1" },
 
     { "source": "/api/v1/(.*)", "destination": "/api/learning" }
   ],
