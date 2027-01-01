@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     middleware,
     routing::{get, post},
@@ -107,6 +107,23 @@ type ApiError = (StatusCode, Json<serde_json::Value>);
 
 fn api_error(status: StatusCode, message: impl Into<String>) -> ApiError {
     (status, Json(serde_json::json!({ "error": message.into() })))
+}
+
+/// Convert extractor rejections (malformed/missing JSON fields) into the same
+/// `{ "error": ... }` JSON envelope used by every other API failure.
+fn json_body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    match body {
+        Ok(Json(value)) => Ok(value),
+        Err(rejection) => {
+            let status = rejection.status();
+            let message = if status == StatusCode::PAYLOAD_TOO_LARGE {
+                "Permintaan terlalu besar"
+            } else {
+                "Body JSON tidak valid"
+            };
+            Err(api_error(status, message))
+        }
+    }
 }
 
 fn engine_error(error: EngineError) -> ApiError {
@@ -267,9 +284,10 @@ async fn select_track(
     headers: HeaderMap,
     Path(track): Path<String>,
     Query(query): Query<UserQuery>,
-    Json(body): Json<SelectTrackRequest>,
+    body: Result<Json<SelectTrackRequest>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let uid = user_id(&headers, &query)?;
+    let body = json_body(body)?;
     let _ = body.track;
     match state.engine.select_track(uid, &track).await {
         Ok(summary) => Ok(Json(
@@ -346,9 +364,10 @@ async fn submit_attempt(
     headers: HeaderMap,
     Path(id): Path<String>,
     Query(query): Query<UserQuery>,
-    Json(body): Json<AttemptRequest>,
+    body: Result<Json<AttemptRequest>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let uid = user_id(&headers, &query)?;
+    let body = json_body(body)?;
     match state.engine.submit_attempt(uid, &id, &body.answer).await {
         Ok(outcome) => Ok(Json(
             serde_json::to_value(outcome).unwrap_or(serde_json::Value::Null),
@@ -361,9 +380,10 @@ async fn set_goal(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<UserQuery>,
-    Json(body): Json<GoalRequest>,
+    body: Result<Json<GoalRequest>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let uid = user_id(&headers, &query)?;
+    let body = json_body(body)?;
     match state.engine.set_goal(uid, &body.objective).await {
         Ok(outcome) => Ok(Json(
             serde_json::to_value(outcome).unwrap_or(serde_json::Value::Null),

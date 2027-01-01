@@ -235,6 +235,9 @@ let menuSelectedTrackTitle = "";
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let authShowingRegister = false;
+let refreshInFlight: Promise<boolean> | null = null;
+let logoutInFlight: Promise<void> | null = null;
+let authEpoch = 0;
 
 // ===== DOM Helpers =====
 function $(id: string): HTMLElement {
@@ -263,6 +266,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     path === "/auth/login" ||
     path === "/auth/register" ||
     path === "/auth/refresh" ||
+    path === "/auth/logout" ||
     path === "/auth/forgot_password" ||
     path === "/auth/reset_password";
   const res = await fetch(`${API}${path}`, {
@@ -276,7 +280,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if (refreshed) {
       return api<T>(path, init);
     }
-    await logout();
+    // A logout (from the user or another failing call) may already have run.
+    if (refreshToken) await logout();
     throw new Error("Sesi berakhir, silakan login lagi");
   }
 
@@ -314,24 +319,63 @@ async function register(name: string, email: string, password: string): Promise<
 }
 
 async function refreshAccessToken(): Promise<boolean> {
-  try {
-    const data = await api<{ access_token: string; refresh_token?: string }>("/auth/refresh", {
-      method: "POST",
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    accessToken = data.access_token;
-    localStorage.setItem("domain_access_token", accessToken);
-    if (data.refresh_token) {
-      refreshToken = data.refresh_token;
-      localStorage.setItem("domain_refresh_token", refreshToken);
+  if (!refreshToken) return false;
+  // Single-flight: a burst of 401s (dashboard loads several endpoints at once)
+  // must share one rotation request, otherwise the losing calls would replay
+  // the old token and sign the user out.
+  if (refreshInFlight) return refreshInFlight;
+
+  const epoch = authEpoch;
+  const attempted = refreshToken;
+  const run = (async (): Promise<boolean> => {
+    try {
+      const data = await api<{ access_token: string; refresh_token?: string }>("/auth/refresh", {
+        method: "POST",
+        body: JSON.stringify({ refresh_token: attempted }),
+      });
+      if (epoch !== authEpoch) return false;
+      accessToken = data.access_token;
+      localStorage.setItem("domain_access_token", accessToken);
+      if (data.refresh_token) {
+        refreshToken = data.refresh_token;
+        localStorage.setItem("domain_refresh_token", refreshToken);
+      }
+      return true;
+    } catch {
+      if (epoch !== authEpoch) return false;
+      // Another tab may have rotated the session while this one was offline.
+      const storedRefresh = localStorage.getItem("domain_refresh_token");
+      const storedAccess = localStorage.getItem("domain_access_token");
+      if (storedRefresh && storedRefresh !== attempted && storedAccess) {
+        refreshToken = storedRefresh;
+        accessToken = storedAccess;
+        const storedUser = localStorage.getItem("domain_user");
+        if (storedUser) {
+          try {
+            currentUser = JSON.parse(storedUser) as AuthResponse["user"];
+          } catch {
+            // keep the in-memory user
+          }
+        }
+        applyAuthUI();
+        return true;
+      }
+      return false;
     }
-    return true;
-  } catch {
-    return false;
+  })();
+
+  refreshInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (refreshInFlight === run) refreshInFlight = null;
   }
 }
 
 function setAuth(data: AuthResponse): void {
+  authEpoch += 1;
+  refreshInFlight = null;
+  logoutInFlight = null;
   currentUser = data.user;
   accessToken = data.access_token;
   refreshToken = data.refresh_token;
@@ -357,6 +401,9 @@ async function loadSession(): Promise<boolean> {
       return true;
     } catch {
       // Token invalid/expired - clear only auth tokens, preserve survey data
+      authEpoch += 1;
+      refreshInFlight = null;
+      logoutInFlight = null;
       currentUser = null;
       accessToken = null;
       refreshToken = null;
@@ -370,6 +417,9 @@ async function loadSession(): Promise<boolean> {
 }
 
 function clearAuth(): void {
+  authEpoch += 1;
+  refreshInFlight = null;
+  logoutInFlight = null;
   currentUser = null;
   accessToken = null;
   refreshToken = null;
@@ -383,29 +433,42 @@ function clearAuth(): void {
 }
 
 async function logout(): Promise<void> {
+  if (logoutInFlight) return logoutInFlight;
+  const run = (async (): Promise<void> => {
+    const epoch = ++authEpoch;
+    refreshInFlight = null;
+    const tokenToRevoke = refreshToken;
+    try {
+      await api("/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refresh_token: tokenToRevoke }),
+      });
+    } catch {
+      // Ignore
+    }
+    if (epoch !== authEpoch) return; // a newer login superseded this logout
+    // Clear auth tokens but preserve survey data (topics/level)
+    currentUser = null;
+    accessToken = null;
+    refreshToken = null;
+    localStorage.removeItem("domain_user");
+    localStorage.removeItem("domain_access_token");
+    localStorage.removeItem("domain_refresh_token");
+    // Survey data preserved so user can log back in without re-doing onboarding
+    selectedTopics = [];
+    selectedLevel = null;
+    showPage("page-topic");
+    updateProgressDots(1);
+    $("#topbar").hidden = true;
+    $("#footer").hidden = true;
+    $("#logo-bg").classList.remove("logo-bg--subtle");
+  })();
+  logoutInFlight = run;
   try {
-    await api("/auth/logout", {
-      method: "POST",
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-  } catch {
-    // Ignore
+    return await run;
+  } finally {
+    if (logoutInFlight === run) logoutInFlight = null;
   }
-  // Clear auth tokens but preserve survey data (topics/level)
-  currentUser = null;
-  accessToken = null;
-  refreshToken = null;
-  localStorage.removeItem("domain_user");
-  localStorage.removeItem("domain_access_token");
-  localStorage.removeItem("domain_refresh_token");
-  // Survey data preserved so user can log back in without re-doing onboarding
-  selectedTopics = [];
-  selectedLevel = null;
-  showPage("page-topic");
-  updateProgressDots(1);
-  $("#topbar").hidden = true;
-  $("#footer").hidden = true;
-  $("#logo-bg").classList.remove("logo-bg--subtle");
 }
 
 function applyAuthUI(): void {

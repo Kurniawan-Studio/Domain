@@ -413,18 +413,32 @@ async function handleForgotPassword(req: RequestLike, res: ResponseLike, method:
   if (user) {
     const code = generateResetCode();
     const tokenHash = hashResetCode(code);
+    const client = await pool.connect();
     try {
-      await pool.query(
+      // Serialize concurrent requests for the same account so exactly one
+      // unused reset token can exist at a time.
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [user.id]);
+      await client.query(
         `UPDATE password_reset_tokens
             SET used_at = NOW()
           WHERE user_id = $1 AND used_at IS NULL`,
         [user.id],
       );
-      await pool.query(
+      await client.query(
         `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
          VALUES ($1, $2, NOW() + INTERVAL '1 hour')`,
         [user.id, tokenHash],
       );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    try {
       const mail = buildResetEmail(code);
       await sendMail({ to: email.value, ...mail });
     } catch (error) {
