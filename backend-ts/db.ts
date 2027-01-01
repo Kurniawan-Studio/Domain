@@ -47,9 +47,11 @@ export function jwtSecret(): string {
     return secret;
   }
   if (strict) {
-    throw new Error('JWT_SECRET is not configured');
+    // In production, JWT_SECRET must be set via Vercel environment variables.
+    // This fallback should never be used in production.
+    throw new Error('JWT_SECRET is not configured. Set JWT_SECRET in Vercel environment variables (min 32 chars).');
   }
-  // Local/test fallback only; production must set a shared secret.
+  // Local/test fallback only; production must set a shared secret via env var.
   return process.env.DATABASE_URL || DEV_SECRET;
 }
 
