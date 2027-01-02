@@ -26,66 +26,13 @@
           <div class="logo-mark" aria-hidden="true"></div>
           <span class="brand-text">Domain</span>
         </a>
-        <div class="topbar-menu-wrap">
-          <button type="button" class="hamburger" id="topbar-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="topbar-menu" aria-label="Menu">
-            <span></span><span></span><span></span>
-          </button>
-          <div class="topbar-menu" id="topbar-menu" hidden role="menu" aria-label="Menu akun">
-            <section class="menu-section">
-              <h3>Akun</h3>
-              <div class="menu-user-row">
-                <div class="user-avatar" id="menu-user-avatar">D</div>
-                <div class="user-info">
-                  <span class="user-name" id="menu-user-name">Memuat...</span>
-                  <span class="user-level" id="menu-user-email">—</span>
-                </div>
-              </div>
-              <div class="menu-row"><span class="k">Level</span><span id="menu-user-level">—</span></div>
-              <button type="button" class="btn btn-quiet btn-block" id="menu-level-btn" style="margin-top: 8px;">Ganti Level</button>
-              <button type="button" class="btn btn-quiet btn-block" id="menu-logout-btn" style="margin-top: 8px;">Keluar</button>
-            </section>
-            <section class="menu-section">
-              <h3>Pengaturan</h3>
-              <div class="menu-row"><span class="k">Jalur aktif</span><span id="menu-track-value">Belum dipilih</span></div>
-              <button type="button" class="btn btn-quiet btn-block danger-btn" id="menu-cancel-track-btn" style="margin-top: 8px;" hidden>Batalkan Jalur</button>
-              <div class="menu-row"><span class="k">Topik diminati</span><span id="menu-topics-value" style="text-align: right;">—</span></div>
-              <label class="menu-toggle" for="menu-code-learning">
-                <input type="checkbox" id="menu-code-learning" checked />
-                <span><strong>Belajar kode</strong><small>Latihan kode wajib di semua topik kecuali topik kolaborasi AI.</small></span>
-              </label>
-            </section>
-            <section class="menu-section">
-              <h3>Bantuan</h3>
-              <details>
-                <summary>Bagaimana cara belajarnya?</summary>
-                <p>Setiap topik punya alur wajib: baca materi, buktikan pemahaman dengan Active Recall (skor minimal 95), lalu kerjakan latihan kode bila Belajar Kode aktif dan topiknya bukan kolaborasi AI.</p>
-              </details>
-              <details>
-                <summary>Apa beda fase Jago 3 Bulan dan Expert?</summary>
-                <p>Bab inti (Jago 3 Bulan) disusun agar kamu siap kerja dalam sekitar 3 bulan. Bab lanjutan (Expert Bertahun-tahun) adalah jalur penguasaan jangka panjang dan tetap harus dituntaskan untuk menyelesaikan jalur.</p>
-              </details>
-              <details>
-                <summary>Kenapa topik berikutnya terkunci?</summary>
-                <p>Topik terbuka bertahap mengikuti urutan roadmap. Tuntaskan seluruh bagian topik sebelumnya (pemahaman dan latihan kode bila aktif) agar topik berikutnya terbuka.</p>
-              </details>
-              <details>
-                <summary>Bagaimana cara naik level?</summary>
-                <p>Level adalah penempatan kognitif. Pilih Ganti Level untuk asesmen 10 menit. Layar asesmen terkunci: kamu tidak bisa keluar sampai menjawab semua soal atau waktu habis.</p>
-              </details>
-              <details>
-                <summary>Apa itu tinjauan spaced repetition?</summary>
-                <p>Konsep yang sudah dipelajari akan muncul lagi untuk ditinjau sesuai jadwal SM-2, supaya ingatanmu bertahan lama.</p>
-              </details>
-              <details>
-                <summary>Apakah progres saya tersimpan?</summary>
-                <p>Ya. Jawaban, skor, dan jadwal tinjauan tersimpan di akunmu. Membatalkan jalur juga tidak menghapus progres apa pun.</p>
-              </details>
-            </section>
-          </div>
-        </div>
+        <button type="button" class="menu-button" id="topbar-menu-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="topbar-menu" aria-label="Buka menu">
+          <span class="menu-button-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>Menu</span>
+        </button>
       </header>
 
-      <main id="main-content" flex="1">
+      <main id="main-content">
         <!-- PAGE 1: LANDING / TOPIC SELECTION -->
         <section class="panel reveal" id="page-topic" aria-labelledby="topic-title">
           <div class="page-indicator" aria-label="Progress langkah">
@@ -97,18 +44,22 @@
 
           <div class="hero" id="hero-section">
             <span class="eyebrow">Pilih jalurmu</span>
-            <h1>Mau belajar<br />apa hari ini?</h1>
+            <h1 id="topic-title">Mau belajar<br />apa hari ini?</h1>
           </div>
 
           <p class="hint" style="margin-bottom: 16px; text-align: center;">
             Pilih satu atau lebih topik yang diminati. Domain akan susun jalur belajar personal untukmu.
           </p>
 
-          <button type="button" class="menu-trigger" id="topic-menu-btn" aria-haspopup="dialog" aria-controls="topic-overlay">
-            <span>☰&nbsp; Pilih Topik</span>
+          <button type="button" class="menu-trigger picker-trigger" id="topic-menu-btn" aria-haspopup="dialog" aria-controls="topic-overlay">
+            <span class="picker-copy">
+              <span class="picker-kicker">Topik diminati</span>
+              <span class="picker-value" id="topic-trigger-value">Pilih topik</span>
+            </span>
             <span class="menu-count" id="topic-menu-count" hidden>0</span>
+            <span class="picker-chevron" aria-hidden="true">›</span>
           </button>
-          <p class="menu-summary" id="topic-summary">Belum ada topik dipilih — ketuk tombol menu untuk memilih.</p>
+          <p class="menu-summary" id="topic-summary">Belum ada topik dipilih.</p>
 
           <!-- Overlay menu topik: halaman di belakang tetap diam, isi overlay yang scroll -->
           <div class="overlay" id="topic-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="topic-overlay-title">
@@ -129,7 +80,7 @@
               </div>
               <div class="overlay-foot">
                 <p id="topic-hint" class="hint">Pilih minimal satu topik untuk melanjutkan.</p>
-                <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut →</button>
+                <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut ke Tingkat →</button>
               </div>
             </div>
           </div>
@@ -146,18 +97,22 @@
 
           <div class="hero" id="hero-section-level">
             <span class="eyebrow">Tingkat kemampuan</span>
-            <h1>Sejauh mana<br />kemampuanmu sekarang?</h1>
+            <h1 id="level-title">Sejauh mana<br />kemampuanmu sekarang?</h1>
           </div>
 
           <p class="hint" style="margin-bottom: 10px; text-align: center;">
             Ini penempatan kognitif, bukan nilai materi. Level di atas Pemula wajib asesmen 10 menit setelah akun dibuat.
           </p>
 
-          <button type="button" class="menu-trigger" id="level-menu-btn" aria-haspopup="dialog" aria-controls="level-overlay">
-            <span>☰&nbsp; Pilih Tingkat</span>
+          <button type="button" class="menu-trigger picker-trigger" id="level-menu-btn" aria-haspopup="dialog" aria-controls="level-overlay">
+            <span class="picker-copy">
+              <span class="picker-kicker">Tingkat kemampuan</span>
+              <span class="picker-value" id="level-trigger-value">Pilih tingkat</span>
+            </span>
             <span class="menu-count" id="level-menu-count" hidden>✓</span>
+            <span class="picker-chevron" aria-hidden="true">›</span>
           </button>
-          <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih — ketuk tombol menu untuk memilih.</p>
+          <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih.</p>
           <label class="toggle-card" for="code-learning-toggle">
             <input type="checkbox" id="code-learning-toggle" checked />
             <span>
@@ -185,7 +140,7 @@
                 <p id="level-error" class="error" role="alert" hidden></p>
               </div>
               <div class="overlay-foot">
-                <button type="button" class="btn btn-block" id="level-next" disabled>Lanjut →</button>
+                <button type="button" class="btn btn-block" id="level-next" disabled>Lanjut ke Akun →</button>
               </div>
             </div>
           </div>
@@ -202,7 +157,7 @@
 
           <div class="hero" id="hero-section-auth">
             <span class="eyebrow" id="auth-eyebrow">Masuk ke Domain</span>
-            <h1>Simpan progresmu<br />selamanya.</h1>
+            <h1 id="auth-title">Simpan progresmu<br />selamanya.</h1>
           </div>
 
           <!-- Login Form -->
@@ -293,12 +248,15 @@
           </div>
 
           <div class="dashboard-header">
-            <h1 class="dashboard-title">Dashboard</h1>
+            <div>
+              <h1 class="dashboard-title" id="dashboard-title">Ringkasan Belajar</h1>
+              <p class="dashboard-subtitle" id="dashboard-subtitle">Satu langkah kecil hari ini tetap berarti.</p>
+            </div>
             <div class="dashboard-user">
               <div class="user-avatar" id="user-avatar">D</div>
               <div class="user-info">
                 <span class="user-name" id="user-name">Memuat...</span>
-                <span class="user-level" id="user-level">Web Developer</span>
+                <span class="user-level" id="user-level">Pemula</span>
               </div>
             </div>
           </div>
@@ -314,15 +272,19 @@
             </div>
             <div class="stat-card">
               <div class="stat-value" id="stat-streak">0</div>
-              <div class="stat-label">Hari Berturut</div>
+              <div class="stat-label">Hari Beruntun</div>
             </div>
           </div>
 
-          <nav class="dash-menu" aria-label="Menu dashboard">
+          <h2 class="section-title" id="continue-learning-title" style="margin-top: 4px;">Langkah Belajar</h2>
+          <div id="continue-learning" class="hint">Memuat langkah selanjutnya...</div>
+
+          <p class="quick-links-label">Akses cepat</p>
+          <nav class="dash-menu" aria-label="Akses cepat">
             <button type="button" class="dash-menu-item" id="tracks-menu-btn">
               <span class="dash-menu-text">
                 <span class="dash-menu-title">Jalur Belajar</span>
-                <span class="dash-menu-sub">Pilih jalur aktif dan buka peta materinya</span>
+                <span class="dash-menu-sub">Pilih jalur aktif dan buka peta materi</span>
               </span>
               <span class="dash-menu-arrow">›</span>
             </button>
@@ -343,26 +305,28 @@
             </button>
           </nav>
 
-          <h2 class="section-title" style="margin-top: 28px;">Lanjutkan Belajar</h2>
-          <div id="continue-learning" class="hint">Memuat langkah selanjutnya...</div>
-
           <section class="panel dashboard-subpanel" aria-labelledby="concepts-title">
             <div class="row between">
-              <h2 id="concepts-title">Langkah belajarmu sekarang</h2>
+              <h2 id="concepts-title">Rincian langkah belajar</h2>
               <span class="hint" id="step-label">—</span>
             </div>
             <p class="hint">
-              Alur wajib tiap topik: materi → pemahaman (skor minimal <strong>95</strong>) → latihan kode
-              (jika Belajar Kode aktif dan topik bukan kolaborasi AI). Fase <strong>Jago 3 Bulan</strong>
-              menuntaskan bab inti; fase <strong>Expert Bertahun-tahun</strong> melanjutkan penguasaan jangka panjang.
+              Alur tiap topik: baca materi → buktikan pemahaman (skor minimal <strong>95</strong>) → latihan kode
+              bila Belajar Kode aktif dan topiknya bukan kolaborasi AI. <strong>Jago 3 Bulan</strong> adalah bab
+              inti; <strong>Expert Bertahun-tahun</strong> adalah jalur penguasaan jangka panjang.
             </p>
             <ol id="concept-list" class="concept-list">
               <li class="hint">Memuat langkahmu…</li>
             </ol>
           </section>
 
-          <button type="button" class="btn btn-block" id="finish-session-btn" style="margin-top: 12px;">Selesai Belajar — Lihat Hasil &amp; Saran</button>
-          <button type="button" class="btn btn-quiet btn-block" id="logout-btn" style="margin-top: 24px;">Keluar</button>
+          <div id="study-session" class="study-session" hidden>
+            <div class="study-session-copy">
+              <strong>Sesi belajar hari ini</strong>
+              <small id="study-session-summary">—</small>
+            </div>
+            <button type="button" class="btn btn-block" id="finish-session-btn" hidden>Selesai Belajar — Lihat Hasil &amp; Saran</button>
+          </div>
         </section>
 
 
@@ -405,7 +369,7 @@
         <section class="panel reveal hidden" id="page-map" aria-labelledby="map-title" hidden>
             <div class="row between">
               <h2 id="map-title">Peta jalur</h2>
-              <button type="button" class="mini-btn" id="map-back">← Ringkasan</button>
+              <button type="button" class="mini-btn" id="map-back">← Jalur Belajar</button>
             </div>
             <div id="map-list" class="map-list">
               <p class="hint">Memuat peta…</p>
@@ -416,7 +380,7 @@
             <div class="row between">
               <h2 id="lesson-title">Materi</h2>
               <span class="hint" id="lesson-chapter"></span>
-              <button type="button" class="mini-btn" id="lesson-back">← Ringkasan</button>
+              <button type="button" class="mini-btn" id="lesson-back">← Dashboard</button>
             </div>
             <div id="lesson-meta" class="lesson-meta"></div>
             <ol id="lesson-steps" class="flow-steps"></ol>
@@ -492,8 +456,9 @@
           <section class="panel reveal hidden" id="page-recall" aria-labelledby="recall-title" hidden>
             <div class="row between">
               <h2 id="recall-title">Active Recall</h2>
-              <button type="button" class="mini-btn" id="recall-exit">← Keluar ke Ringkasan</button>
+              <button type="button" class="mini-btn" id="recall-exit">← Dashboard</button>
             </div>
+            <p class="hint recall-hint">Skor minimal <strong>95</strong> untuk lolos. Jawab dengan kata-katamu sendiri.</p>
             <p id="recall-question" class="question"></p>
             <form id="recall-form">
               <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
@@ -504,7 +469,7 @@
                 placeholder="Jelaskan konsepnya, sebutkan istilah kuncinya…"
               ></textarea>
               <p id="recall-error" class="error" role="alert" hidden></p>
-              <button type="submit" class="btn">Periksa jawaban</button>
+              <button type="submit" class="btn" id="recall-submit">Periksa Jawaban</button>
             </form>
           </section>
 
@@ -527,15 +492,15 @@
             <div class="stats-grid">
               <div class="stat-card">
                 <div class="stat-value" id="session-attempts">0</div>
-                <div class="stat-label">Soal Dijawab</div>
+                <div class="stat-label" id="session-attempts-label">Aktivitas Selesai</div>
               </div>
               <div class="stat-card">
                 <div class="stat-value" id="session-passes">0</div>
-                <div class="stat-label">Lolos (≥95)</div>
+                <div class="stat-label" id="session-passes-label">Lolos (≥95)</div>
               </div>
               <div class="stat-card">
                 <div class="stat-value" id="session-mastered">0</div>
-                <div class="stat-label">Dikuasai Sesi Ini</div>
+                <div class="stat-label" id="session-mastered-label">Topik Tuntas</div>
               </div>
             </div>
           </div>
@@ -556,6 +521,71 @@
         <p>Trust The Process.</p>
       </footer>
     </div>
+
+    <div class="side-menu-backdrop" id="side-menu-backdrop" hidden aria-hidden="true"></div>
+    <aside class="topbar-menu side-drawer" id="topbar-menu" hidden role="dialog" aria-modal="true" aria-label="Menu aplikasi">
+      <div class="side-menu-head">
+        <div>
+          <strong>Menu</strong>
+          <small>Akun &amp; pengaturan belajar</small>
+        </div>
+        <button type="button" class="icon-btn" id="side-menu-close" aria-label="Tutup menu">✕</button>
+      </div>
+      <div class="side-menu-body">
+        <section class="menu-section">
+          <h3>Akun</h3>
+          <div class="menu-user-row">
+            <div class="user-avatar" id="menu-user-avatar">D</div>
+            <div class="user-info">
+              <span class="user-name" id="menu-user-name">Memuat...</span>
+              <span class="user-level" id="menu-user-email">—</span>
+            </div>
+          </div>
+          <div class="menu-row"><span class="k">Level</span><span class="v" id="menu-user-level">—</span></div>
+          <button type="button" class="btn btn-quiet btn-block menu-level-btn" id="menu-level-btn">Ganti Level</button>
+        </section>
+        <section class="menu-section">
+          <h3>Pengaturan belajar</h3>
+          <div class="menu-row"><span class="k">Jalur aktif</span><span class="v" id="menu-track-value">Belum dipilih</span></div>
+          <button type="button" class="btn btn-quiet btn-block danger-btn menu-cancel-btn" id="menu-cancel-track-btn" hidden>Batalkan Jalur</button>
+          <div class="menu-row"><span class="k">Topik diminati</span><span class="v" id="menu-topics-value">—</span></div>
+          <label class="menu-toggle" for="menu-code-learning">
+            <input type="checkbox" id="menu-code-learning" checked />
+            <span><strong>Belajar kode</strong><small>Latihan kode wajib di topik non-AI. Nonaktifkan bila ingin fokus pemahaman dulu.</small></span>
+          </label>
+        </section>
+        <section class="menu-section">
+          <h3>Bantuan</h3>
+          <details>
+            <summary>Bagaimana cara belajarnya?</summary>
+            <p>Baca materi, buktikan pemahaman dengan Active Recall (skor minimal 95), lalu kerjakan latihan kode bila Belajar Kode aktif dan topiknya bukan kolaborasi AI.</p>
+          </details>
+          <details>
+            <summary>Apa beda fase Jago 3 Bulan dan Expert?</summary>
+            <p>Bab inti (Jago 3 Bulan) disusun agar kamu siap kerja dalam sekitar 3 bulan. Bab lanjutan (Expert Bertahun-tahun) adalah jalur penguasaan jangka panjang dan tetap perlu dituntaskan untuk menyelesaikan jalur.</p>
+          </details>
+          <details>
+            <summary>Kenapa topik berikutnya terkunci?</summary>
+            <p>Topik terbuka bertahap mengikuti urutan roadmap. Tuntaskan pemahaman dan latihan kode topik sebelumnya agar topik berikutnya terbuka.</p>
+          </details>
+          <details>
+            <summary>Bagaimana cara naik level?</summary>
+            <p>Level adalah penempatan kognitif. Pilih Ganti Level untuk asesmen 10 menit. Layar asesmen terkunci sampai semua soal dijawab atau waktu habis.</p>
+          </details>
+          <details>
+            <summary>Apa itu tinjauan spaced repetition?</summary>
+            <p>Konsep yang sudah dipelajari muncul lagi sesuai jadwal SM-2 supaya ingatanmu bertahan lama.</p>
+          </details>
+          <details>
+            <summary>Apakah progres saya tersimpan?</summary>
+            <p>Ya. Jawaban, skor, dan jadwal tinjauan tersimpan di akunmu. Membatalkan jalur juga tidak menghapus progres apa pun.</p>
+          </details>
+        </section>
+      </div>
+      <div class="side-menu-foot">
+        <button type="button" class="btn btn-quiet btn-block" id="menu-logout-btn">Keluar</button>
+      </div>
+    </aside>
 
     <!-- Toast container -->
     <div id="toast-container" aria-live="polite"></div>

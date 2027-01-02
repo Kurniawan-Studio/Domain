@@ -77,10 +77,12 @@ interface TopicSummary {
   graded: boolean;
   completed: boolean;
   state: string;
+  attempts: number;
   code_available: boolean;
   code_required: boolean;
   code_passed: boolean;
   code_best_score: number;
+  code_attempts: number;
 }
 
 interface TrackDetail {
@@ -123,6 +125,7 @@ interface TopicDetail {
   code_available: boolean;
   code_passed: boolean;
   code_best_score: number;
+  code_attempts: number;
   code_exercise: CodeExercise | null;
 }
 
@@ -152,11 +155,14 @@ interface NextTopicStep {
   phase_label: string;
   concept_id: string | null;
   action: "material" | "recall" | "code";
+  attempts?: number;
+  code_attempts?: number;
   code_required: boolean;
   code_passed: boolean;
 }
 
 interface ProgressSummary {
+  track?: string | null;
   mastered: number;
   attempts: number;
   next?: Concept | null;
@@ -321,6 +327,16 @@ interface AttemptRecord {
   evaluated_at: number;
 }
 
+interface StudySessionState {
+  date: string;
+  attempts: number;
+  passes: number;
+  mastered: string[];
+  codeAttempts: number;
+  codePasses: number;
+  completedTopicIds: string[];
+}
+
 const STATE_LABELS: Record<string, string> = {
   not_started: "Belum dimulai",
   introduced: "Sudah dikenalkan",
@@ -385,11 +401,12 @@ let assessmentInterval: number | null = null;
 let currentUser: AuthResponse["user"] | null = null;
 let menuSelectedTrackId: string | null = null;
 let lastDueCount = 0;
-let sessionAttempts = 0;
-let sessionPasses = 0;
-const sessionMastered: string[] = [];
 let lastOutcomeNext: Concept | null = null;
 let menuSelectedTrackTitle = "";
+let recallSubmitting = false;
+let sideMenuReturnFocus: HTMLElement | null = null;
+let studySession: StudySessionState = emptyStudySession();
+let studySessionUserId: string | null = null;
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let authShowingRegister = false;
@@ -408,6 +425,144 @@ function $(id: string): HTMLElement {
 
 function $$(selector: string, root: Document | HTMLElement = document): NodeListOf<HTMLElement> {
   return root.querySelectorAll(selector);
+}
+
+// ===== Study session (persisted per user/day) =====
+function todayKey(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function emptyStudySession(): StudySessionState {
+  return {
+    date: todayKey(),
+    attempts: 0,
+    passes: 0,
+    mastered: [],
+    codeAttempts: 0,
+    codePasses: 0,
+    completedTopicIds: [],
+  };
+}
+
+function studySessionKey(userId: string): string {
+  return `domain_study_session_${userId}`;
+}
+
+function readStudySession(userId: string): StudySessionState {
+  try {
+    const raw = localStorage.getItem(studySessionKey(userId));
+    if (!raw) return emptyStudySession();
+    const parsed = JSON.parse(raw) as Partial<StudySessionState>;
+    if (parsed.date !== todayKey()) return emptyStudySession();
+    return {
+      date: parsed.date,
+      attempts: Math.max(0, Math.floor(Number(parsed.attempts) || 0)),
+      passes: Math.max(0, Math.floor(Number(parsed.passes) || 0)),
+      mastered: Array.isArray(parsed.mastered)
+        ? parsed.mastered.filter((item): item is string => typeof item === "string")
+        : [],
+      codeAttempts: Math.max(0, Math.floor(Number(parsed.codeAttempts) || 0)),
+      codePasses: Math.max(0, Math.floor(Number(parsed.codePasses) || 0)),
+      completedTopicIds: Array.isArray(parsed.completedTopicIds)
+        ? parsed.completedTopicIds.filter((item): item is string => typeof item === "string")
+        : [],
+    };
+  } catch {
+    return emptyStudySession();
+  }
+}
+
+function saveStudySession(): void {
+  if (!studySessionUserId) return;
+  try {
+    localStorage.setItem(studySessionKey(studySessionUserId), JSON.stringify(studySession));
+  } catch {
+    // Storage is optional; in-memory session still drives the UI.
+  }
+}
+
+function ensureStudySessionForCurrentUser(): void {
+  if (!currentUser) {
+    studySession = emptyStudySession();
+    studySessionUserId = null;
+    updateSessionUI();
+    return;
+  }
+  if (studySessionUserId !== currentUser.id) {
+    studySessionUserId = currentUser.id;
+    studySession = readStudySession(currentUser.id);
+  } else if (studySession.date !== todayKey()) {
+    studySession = emptyStudySession();
+    saveStudySession();
+  }
+  updateSessionUI();
+}
+
+function resetStudySession(): void {
+  studySession = emptyStudySession();
+  saveStudySession();
+  updateSessionUI();
+}
+
+function clearStudySessionMemory(): void {
+  studySession = emptyStudySession();
+  studySessionUserId = null;
+  updateSessionUI();
+}
+
+function hasStudyActivity(): boolean {
+  return !!currentUser && studySession.attempts + studySession.codeAttempts > 0;
+}
+
+function updateSessionUI(): void {
+  const wrap = document.getElementById("study-session");
+  const btn = document.getElementById("finish-session-btn");
+  const summary = document.getElementById("study-session-summary");
+  const active = hasStudyActivity();
+  if (wrap) wrap.hidden = !active;
+  if (btn) btn.hidden = !active;
+  if (active && summary) {
+    const activities = studySession.attempts + studySession.codeAttempts;
+    const passes = studySession.passes + studySession.codePasses;
+    summary.textContent = `${activities} aktivitas selesai · ${passes} lolos · ${studySession.completedTopicIds.length} topik tuntas`;
+  }
+}
+
+function ensureCurrentSessionDate(): void {
+  if (studySession.date !== todayKey()) studySession = emptyStudySession();
+}
+
+function recordRecallActivity(conceptTitle: string, outcome: AttemptOutcome): void {
+  ensureCurrentSessionDate();
+  studySession.attempts += 1;
+  if (outcome.record.passed) studySession.passes += 1;
+  if (outcome.state === "mastered" && !studySession.mastered.includes(conceptTitle)) {
+    studySession.mastered.push(conceptTitle);
+  }
+  if (
+    outcome.topic_completed &&
+    outcome.topic_id &&
+    !studySession.completedTopicIds.includes(outcome.topic_id)
+  ) {
+    studySession.completedTopicIds.push(outcome.topic_id);
+  }
+  saveStudySession();
+  updateSessionUI();
+}
+
+function recordCodeActivity(topicId: string, outcome: CodeAttemptOutcome): void {
+  ensureCurrentSessionDate();
+  studySession.codeAttempts += 1;
+  if (outcome.passed) studySession.codePasses += 1;
+  if (outcome.topic_completed && !studySession.completedTopicIds.includes(topicId)) {
+    studySession.completedTopicIds.push(topicId);
+  }
+  saveStudySession();
+  updateSessionUI();
 }
 
 // ===== API =====
@@ -587,10 +742,38 @@ function clearAuth(): void {
   localStorage.removeItem("domain_user");
   localStorage.removeItem("domain_access_token");
   localStorage.removeItem("domain_refresh_token");
-  // Preserve survey data (topics/level) so user doesn't re-do onboarding
-  // when session expires - they can just log in again and continue
+  // Preserve survey data (topics/level) so the user can log in again without
+  // repeating onboarding, and keep the visible form in sync with that data.
+  clearStudySessionMemory();
+  setSideMenuOpen(false, false);
+  restoreSurveyFromStorage();
+}
+
+function restoreSurveyFromStorage(): void {
   selectedTopics = [];
   selectedLevel = null;
+  const savedCodePref = localStorage.getItem("domain_code_learning");
+  if (savedCodePref !== null) selectedCodeLearning = savedCodePref !== "false";
+  const savedTopics = localStorage.getItem("domain_selected_topics");
+  if (savedTopics) {
+    try {
+      const parsed: unknown = JSON.parse(savedTopics);
+      const validIds = new Set(TOPICS.map((t) => t.id));
+      selectedTopics = Array.isArray(parsed)
+        ? [...new Set(parsed.filter((v): v is string => typeof v === "string" && validIds.has(v)))]
+        : [];
+    } catch {
+      selectedTopics = [];
+    }
+  }
+  const savedLevel = localStorage.getItem("domain_selected_level");
+  if (savedLevel && LEVELS.some((l) => l.id === savedLevel)) {
+    selectedLevel = savedLevel;
+  }
+  renderTopics();
+  renderLevels();
+  const codeToggle = document.getElementById("code-learning-toggle") as HTMLInputElement | null;
+  if (codeToggle) codeToggle.checked = selectedCodeLearning;
 }
 
 function clearAssessmentClientState(): void {
@@ -624,9 +807,10 @@ async function logout(): Promise<void> {
     localStorage.removeItem("domain_user");
     localStorage.removeItem("domain_access_token");
     localStorage.removeItem("domain_refresh_token");
-    // Survey data preserved so user can log back in without re-doing onboarding
-    selectedTopics = [];
-    selectedLevel = null;
+    clearStudySessionMemory();
+    closeOpenOverlays();
+    setSideMenuOpen(false, false);
+    restoreSurveyFromStorage();
     showPage("page-topic");
     updateProgressDots(1);
     $("#topbar").hidden = true;
@@ -654,16 +838,22 @@ function applyAuthUI(): void {
     $("#menu-user-email").textContent = currentUser.email;
     $("#menu-user-level").textContent = levelLabel(currentUser.level);
     $("#menu-user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
-    $("#menu-topics-value").textContent =
-      Array.isArray(currentUser.topics) && currentUser.topics.length > 0
-        ? currentUser.topics.join(", ")
-        : "—";
+    const topicLabels = Array.isArray(currentUser.topics)
+      ? currentUser.topics.map((id) => TOPICS.find((topic) => topic.id === id)?.label ?? id)
+      : [];
+    $("#menu-topics-value").textContent = topicLabels.length > 0 ? topicLabels.join(", ") : "—";
     const codeToggle = document.getElementById("menu-code-learning") as HTMLInputElement | null;
     if (codeToggle) codeToggle.checked = currentUser.code_learning !== false;
+    const firstName = currentUser.name.trim().split(/\s+/)[0] || currentUser.name;
+    const dashboardTitle = document.getElementById("dashboard-title");
+    if (dashboardTitle) dashboardTitle.textContent = `Halo, ${firstName}`;
+    ensureStudySessionForCurrentUser();
   } else {
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
     $("#logo-bg").classList.remove("logo-bg--subtle");
+    setSideMenuOpen(false, false);
+    ensureStudySessionForCurrentUser();
   }
 }
 
@@ -688,6 +878,7 @@ type PageId =
 function showPage(pageId: PageId): void {
   // While the 10-minute assessment is live the user cannot navigate away.
   if (assessmentState && pageId !== "page-assessment") return;
+  closeSideMenu(false);
   const pages = [
     "page-topic",
     "page-level",
@@ -745,28 +936,94 @@ function showToast(message: string, type: "success" | "error" | "info" = "info")
   }, 3000);
 }
 
-// ===== Overlay menus =====
-// The menu button on the page opens an overlay sheet. The page behind it
-// never scrolls; only the overlay body scrolls when content is tall.
+// ===== Side menu =====
+function setSideMenuOpen(open: boolean, restoreFocus = true): void {
+  const menu = document.getElementById("topbar-menu");
+  const backdrop = document.getElementById("side-menu-backdrop");
+  const btn = document.getElementById("topbar-menu-btn") as HTMLButtonElement | null;
+  if (!menu || !backdrop) return;
+  if (open && (assessmentState || !currentUser)) return;
+  if (open) {
+    const active = document.activeElement as HTMLElement | null;
+    sideMenuReturnFocus = active && active !== document.body ? active : btn;
+  }
+  menu.hidden = !open;
+  backdrop.hidden = !open;
+  document.body.classList.toggle("side-menu-open", open);
+  if (btn) {
+    btn.setAttribute("aria-expanded", String(open));
+    btn.setAttribute("aria-label", open ? "Tutup menu" : "Buka menu");
+    btn.disabled = !!assessmentState;
+  }
+  if (open) {
+    document.getElementById("side-menu-close")?.focus();
+  } else if (restoreFocus) {
+    const target = sideMenuReturnFocus ?? btn;
+    sideMenuReturnFocus = null;
+    (target?.isConnected ? target : btn)?.focus?.();
+  } else {
+    sideMenuReturnFocus = null;
+  }
+}
+
+function closeSideMenu(restoreFocus = false): void {
+  if (document.getElementById("topbar-menu")?.hidden === false) {
+    setSideMenuOpen(false, restoreFocus);
+    return;
+  }
+  document.getElementById("side-menu-backdrop")?.setAttribute("hidden", "");
+  document.body.classList.remove("side-menu-open");
+}
+
+function trapSideMenuFocus(event: KeyboardEvent): void {
+  const menu = document.getElementById("topbar-menu");
+  if (!menu || menu.hidden) return;
+  const focusable = Array.from(
+    menu.querySelectorAll<HTMLElement>("button, input, summary, a[href]"),
+  ).filter((el) => !(el as HTMLButtonElement).disabled && !el.hidden);
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  if (event.shiftKey) {
+    if (active === first || !menu.contains(active)) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (active === last || !menu.contains(active)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+// ===== Overlay sheets =====
+// Onboarding pickers slide in from the right. Only the sheet body scrolls.
 let overlayReturnFocus: HTMLElement | null = null;
 
 function openOverlay(overlay: HTMLElement): void {
   overlayReturnFocus = document.activeElement as HTMLElement | null;
   overlay.hidden = false;
+  document.body.classList.add("overlay-open");
   const closeBtn = overlay.querySelector<HTMLElement>(".overlay-head .icon-btn");
   (closeBtn ?? overlay.querySelector<HTMLElement>("input"))?.focus();
 }
 
-function closeOverlay(overlay: HTMLElement): void {
+function closeOverlay(overlay: HTMLElement, restoreFocus = true): void {
   overlay.hidden = true;
-  overlayReturnFocus?.focus();
-  overlayReturnFocus = null;
+  if (!document.querySelector(".overlay:not([hidden])")) {
+    document.body.classList.remove("overlay-open");
+  }
+  if (restoreFocus) {
+    overlayReturnFocus?.focus();
+    overlayReturnFocus = null;
+  }
 }
 
 function closeOpenOverlays(): void {
   $$(".overlay:not([hidden])").forEach((overlay) => {
     overlay.hidden = true;
   });
+  document.body.classList.remove("overlay-open");
   overlayReturnFocus?.focus();
   overlayReturnFocus = null;
 }
@@ -782,9 +1039,16 @@ function syncTopicNext(): void {
   const count = $("#topic-menu-count");
   count.hidden = selectedTopics.length === 0;
   count.textContent = String(selectedTopics.length);
+  const triggerValue = document.getElementById("topic-trigger-value");
+  if (triggerValue) {
+    triggerValue.textContent =
+      selectedTopics.length === 0
+        ? "Pilih topik"
+        : `${selectedTopics.length} topik dipilih`;
+  }
   $("#topic-summary").textContent =
     selectedTopics.length === 0
-      ? "Belum ada topik dipilih — ketuk tombol menu untuk memilih."
+      ? "Belum ada topik dipilih."
       : TOPICS.filter((t) => selectedTopics.includes(t.id))
           .map((t) => t.label)
           .join(", ");
@@ -851,9 +1115,11 @@ function syncLevelNext(): void {
   ($("#level-next") as HTMLButtonElement).disabled = !selectedLevel;
   $("#level-menu-count").hidden = !selectedLevel;
   const level = LEVELS.find((l) => l.id === selectedLevel);
+  const triggerValue = document.getElementById("level-trigger-value");
+  if (triggerValue) triggerValue.textContent = level ? level.label : "Pilih tingkat";
   $("#level-summary").textContent = level
-    ? level.label
-    : "Belum ada tingkat dipilih — ketuk tombol menu untuk memilih.";
+    ? `${level.label} dipilih.`
+    : "Belum ada tingkat dipilih.";
 }
 
 function renderLevels(): void {
@@ -1124,6 +1390,55 @@ function handleAuthBack(): void {
 }
 
 // ===== Dashboard =====
+function nextTopicActionLabel(step: NextTopicStep): string {
+  if (step.action === "code") {
+    return (step.code_attempts ?? 0) > 0 ? "Lanjut Latihan Kode" : "Mulai Latihan Kode";
+  }
+  if (step.action === "recall") {
+    return (step.attempts ?? 0) > 0 ? "Lanjutkan Belajar" : "Mulai Belajar";
+  }
+  return "Mulai Belajar";
+}
+
+function buildNextCard(
+  kicker: string,
+  title: string,
+  subtitle: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "next-card";
+  card.id = "next-concept-card";
+  const copy = document.createElement("span");
+  copy.className = "next-card-copy";
+  const k = document.createElement("span");
+  k.className = "next-card-kicker";
+  k.textContent = kicker;
+  const t = document.createElement("strong");
+  t.className = "next-card-title";
+  t.textContent = title;
+  const s = document.createElement("small");
+  s.className = "next-card-sub";
+  s.textContent = subtitle;
+  copy.append(k, t, s);
+  const arrow = document.createElement("span");
+  arrow.className = "next-card-arrow";
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "›";
+  card.append(copy, arrow);
+  card.addEventListener("click", onClick);
+  return card;
+}
+
+async function goDashboard(): Promise<void> {
+  closeSideMenu(false);
+  showPage("page-dashboard");
+  updateProgressDots(4);
+  updateSessionUI();
+  await loadDashboard();
+}
+
 async function loadDashboard(): Promise<void> {
   if (!currentUser) return;
 
@@ -1147,49 +1462,58 @@ async function loadDashboard(): Promise<void> {
   if (progressRes.status === "fulfilled") {
     progress = progressRes.value;
     mastered = progress.mastered;
+    const hasActiveTrack =
+      activeTrackId !== null || (progress.track !== undefined && progress.track !== null);
     const nextTopic = progress.next_topic;
     const nextConcept = progress.next;
-    if (nextTopic) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "choice-card";
-      card.id = "next-concept-card";
-      const title = document.createElement("span");
-      const strong = document.createElement("strong");
-      strong.textContent = nextTopic.title;
-      title.append(strong);
-      const small = document.createElement("small");
-      const actionLabel =
-        nextTopic.action === "code"
-          ? "Latihan kode wajib"
-          : nextTopic.action === "recall"
-            ? "Lanjut ke pemahaman"
-            : "Baca materi dulu";
-      small.textContent = `${actionLabel} · ${nextTopic.phase_label}`;
-      card.append(title, small);
-      card.addEventListener("click", () => openNextTopic(nextTopic));
+    const freshStart =
+      hasActiveTrack &&
+      (progress.attempts ?? 0) === 0 &&
+      (progress.completed_topics ?? 0) === 0 &&
+      !hasStudyActivity();
+    const heading = document.getElementById("continue-learning-title");
+    if (heading) {
+      heading.textContent = !hasActiveTrack || freshStart ? "Mulai Belajar" : "Lanjutkan Belajar";
+    }
+
+    if (!hasActiveTrack) {
+      const card = buildNextCard(
+        "Mulai Belajar",
+        "Pilih jalur belajarmu",
+        "Satu jalur aktif — progres tersimpan otomatis.",
+        () => {
+          showPage("page-tracks");
+          updateProgressDots(4);
+        },
+      );
+      $("#continue-learning").replaceChildren(card);
+    } else if (nextTopic) {
+      const actionLabel = nextTopicActionLabel(nextTopic);
+      const card = buildNextCard(
+        actionLabel,
+        nextTopic.title,
+        `${nextTopic.phase_label} · Bab ${nextTopic.chapter_number}`,
+        () => openNextTopic(nextTopic),
+      );
       $("#continue-learning").replaceChildren(card);
     } else if (nextConcept) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "choice-card";
-      card.id = "next-concept-card";
-      const title = document.createElement("span");
-      const strong = document.createElement("strong");
-      strong.textContent = nextConcept.title;
-      title.append(strong);
-      const small = document.createElement("small");
-      small.textContent = "Langkah selanjutnya";
-      card.append(title, small);
-      card.addEventListener("click", () => openRecallProgress(nextConcept));
+      const card = buildNextCard(
+        "Lanjutkan Belajar",
+        nextConcept.title,
+        "Selesaikan pemahaman konsep ini.",
+        () => openRecallProgress(nextConcept),
+      );
       $("#continue-learning").replaceChildren(card);
     } else {
       $("#continue-learning").textContent =
-        "Semua topik di jalur aktif sudah tuntas! Pilih jalur lain atau kerjakan tinjauan jatuh tempo.";
+        "Semua topik di jalur aktif sudah tuntas. Tinjau ulang atau pilih jalur lain.";
     }
   } else {
     $("#continue-learning").textContent = "Belum bisa memuat langkah berikutnya.";
   }
+
+  const hasActiveTrack =
+    activeTrackId !== null || (progressRes.status === "fulfilled" && progress.track != null);
 
   if (analyticsRes.status === "fulfilled") {
     const analytics = analyticsRes.value;
@@ -1202,11 +1526,12 @@ async function loadDashboard(): Promise<void> {
     $("#stat-streak").textContent = "0";
   }
 
-  const coreLabel =
-    progress.core_topics && progress.core_topics > 0
+  const coreLabel = hasActiveTrack
+    ? progress.core_topics && progress.core_topics > 0
       ? `Inti 3 bulan ${progress.core_completed ?? 0}/${progress.core_topics} · Topik ${progress.completed_topics ?? 0}/${progress.total_topics ?? 0}`
-      : `${mastered} konsep dikuasai`;
-  $("#step-label").textContent = `${coreLabel}${progress.job_ready ? " · Siap kerja" : ""}`;
+      : `${mastered} konsep dikuasai`
+    : "Belum ada jalur aktif";
+  $("#step-label").textContent = `${coreLabel}${hasActiveTrack && progress.job_ready ? " · Siap kerja" : ""}`;
 
   const dueCount = reviewsRes.status === "fulfilled" ? reviewsRes.value.count : 0;
   lastDueCount = dueCount;
@@ -1227,6 +1552,7 @@ async function loadDashboard(): Promise<void> {
   } catch {
     // Concept list is supplementary; dashboard still works from the roadmap.
   }
+  updateSessionUI();
 }
 
 function openNextTopic(step: NextTopicStep): void {
@@ -1430,8 +1756,16 @@ async function cancelTrack(trackId: string): Promise<void> {
     await api(`/tracks/${encodeURIComponent(trackId)}/select`, { method: "DELETE" });
     activeTrackId = null;
     activeConcept = null;
+    activeCodeTopic = null;
+    activeTopicDetail = null;
     closeOpenOverlays();
+    closeSideMenu(false);
+    const activePage = document.querySelector<HTMLElement>("#main-content > section:not([hidden])");
     await loadDashboard();
+    if (activePage && activePage.id !== "page-dashboard" && activePage.id !== "page-tracks") {
+      showPage("page-dashboard");
+      updateProgressDots(4);
+    }
     showToast("Jalur dibatalkan. Progresmu tetap disimpan.", "success");
   } catch (error) {
     showToast(`Gagal membatalkan jalur: ${(error as Error).message}`, "error");
@@ -1443,11 +1777,11 @@ async function activateTrack(track: TrackSummary): Promise<void> {
     await openTrack(track.id);
     return;
   }
-  await selectTrack(track.id);
+  await selectTrack(track.id, track.title);
   await openTrack(track.id);
 }
 
-async function selectTrack(trackId: string): Promise<void> {
+async function selectTrack(trackId: string, title?: string): Promise<void> {
   try {
     await api(`/tracks/${encodeURIComponent(trackId)}/select`, {
       method: "POST",
@@ -1456,7 +1790,7 @@ async function selectTrack(trackId: string): Promise<void> {
     activeTrackId = trackId;
     activeConcept = null;
     await loadDashboard();
-    showToast(`Jalur "${trackId}" dipilih`, "success");
+    showToast(`Jalur "${title ?? trackId}" dipilih`, "success");
   } catch (error) {
     showToast(`Gagal membuka jalur: ${(error as Error).message}`, "error");
   }
@@ -1547,7 +1881,8 @@ function renderConcepts(allItems: ConceptDetail[]): void {
     btn.type = "button";
     btn.className = "mini-btn";
     const needsMaterial = !!item.concept.topic && !item.material_viewed;
-    btn.textContent = needsMaterial ? "Mulai dari Materi" : "Lanjut Pemahaman";
+    btn.textContent =
+      needsMaterial || item.attempts === 0 ? "Mulai Belajar" : "Lanjutkan Belajar";
     btn.addEventListener("click", () => {
       if (needsMaterial && item.concept.topic) {
         void openLesson(item.concept.track, item.concept.topic);
@@ -1574,6 +1909,7 @@ async function refreshConcepts(): Promise<void> {
 
 async function openTrack(trackId: string, scroll = true): Promise<void> {
   void scroll;
+  activeTrackId = trackId;
   const list = $("#map-list");
   showPage("page-map");
   updateProgressDots(4);
@@ -1581,6 +1917,8 @@ async function openTrack(trackId: string, scroll = true): Promise<void> {
 
   try {
     const detail = await api<TrackDetail>(`/tracks/${encodeURIComponent(trackId)}`);
+    const mapTitle = document.getElementById("map-title");
+    if (mapTitle) mapTitle.textContent = detail.track.title;
     renderMap(detail);
   } catch (error) {
     list.textContent = `Gagal memuat peta: ${(error as Error).message}`;
@@ -1590,13 +1928,12 @@ async function openTrack(trackId: string, scroll = true): Promise<void> {
 function topicStatusLabel(topic: TopicSummary): string {
   if (!topic.ready) return "Terkunci";
   if (topic.completed) return "Selesai";
-  if (topic.code_required && !topic.code_passed && (topic.state === "tentative" || topic.state === "mastered")) {
-    return "Latihan kode";
+  const recallPassed = topic.state === "tentative" || topic.state === "mastered";
+  if (topic.code_required && !topic.code_passed && recallPassed) {
+    return (topic.code_attempts ?? 0) > 0 ? "Lanjut Kode" : "Mulai Kode";
   }
-  if (topic.state === "tentative" || topic.state === "mastered" || topic.state === "practicing" || topic.state === "needs_review") {
-    return "Lanjutkan";
-  }
-  return "Mulai";
+  if ((topic.attempts ?? 0) === 0) return "Mulai Belajar";
+  return "Lanjut Belajar";
 }
 
 function renderMap(detail: TrackDetail): void {
@@ -1637,7 +1974,7 @@ function renderMap(detail: TrackDetail): void {
 
     const state = document.createElement("span");
     state.className = "chip" + (chapter.ready ? "" : " locked");
-    state.textContent = chapter.ready ? chapter.phase_label : "Terkunci";
+    state.textContent = chapter.ready ? "Terbuka" : "Terkunci";
     head.append(num, titles, state);
 
     const body = document.createElement("div");
@@ -1841,7 +2178,7 @@ function renderLesson(topic: TopicDetail): void {
     recallBtn.className = "btn btn-block";
     recallBtn.textContent = conceptPassed
       ? "Tinjau Ulang Pemahaman"
-      : "Lanjut ke Pemahaman →";
+      : "Mulai Active Recall →";
     recallBtn.disabled = !topic.concept.ready && topic.state !== "mastered";
     recallBtn.addEventListener("click", () => {
       if (topic.concept) openRecall(topic.concept);
@@ -1889,7 +2226,30 @@ function renderLesson(topic: TopicDetail): void {
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = "Materi topik ini sudah terbuka. Lanjutkan ke topik berikutnya di peta jalur.";
-    action.append(hint);
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "btn btn-block";
+    mapBtn.textContent = "Buka Peta Jalur →";
+    mapBtn.addEventListener("click", goToMap);
+    action.append(mapBtn, hint);
+  }
+
+  if (topic.concept && topic.concept.state && topic.completed) {
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "btn btn-quiet btn-block";
+    mapBtn.textContent = "Lihat Peta Jalur";
+    mapBtn.addEventListener("click", goToMap);
+    action.append(mapBtn);
+  }
+}
+
+function goToMap(): void {
+  if (activeTrackId) {
+    void openTrack(activeTrackId);
+  } else {
+    showPage("page-tracks");
+    updateProgressDots(4);
   }
 }
 
@@ -1997,6 +2357,7 @@ async function handleCodeSubmit(): Promise<void> {
       topic.code_passed = true;
       topic.code_best_score = Math.max(topic.code_best_score, outcome.best_score);
     }
+    recordCodeActivity(topic.id, outcome);
     renderCodeOutcome(topic, outcome);
     if (outcome.passed) {
       showToast("Latihan kode lolos!", "success");
@@ -2048,7 +2409,7 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
   nextBtn.type = "button";
   nextBtn.className = "btn btn-block";
   if (outcome.passed && outcome.next) {
-    nextBtn.textContent = `Lanjut: ${outcome.next.title}`;
+    nextBtn.textContent = `Mulai Belajar: ${outcome.next.title}`;
     nextBtn.addEventListener("click", () => openRecallProgress(outcome.next as Concept));
     actions.append(nextBtn);
   } else if (outcome.passed) {
@@ -2171,11 +2532,11 @@ function renderAttemptResult(
   if (codePending && concept.concept.topic) {
     const topicId = concept.concept.topic;
     nextAction = () => void openTopicCode(concept.concept.track, topicId);
-    nextLabel = "Lanjut ke Latihan Kode →";
+    nextLabel = "Mulai Latihan Kode →";
   } else if (outcome.record.passed && outcome.next) {
     const next = outcome.next;
     nextAction = () => openRecallProgress(next);
-    nextLabel = `Lanjut: ${next.title}`;
+    nextLabel = `Mulai Belajar: ${next.title}`;
   }
   lastNextAction = nextAction;
   $("#result-next").textContent =
@@ -2203,43 +2564,57 @@ function renderAttemptResult(
 }
 
 function showSessionResult(): void {
-  const attempts = sessionAttempts;
-  const passes = sessionPasses;
-  const mastered = [...sessionMastered];
-  sessionAttempts = 0;
-  sessionPasses = 0;
-  sessionMastered.length = 0;
+  // Only a real study session can end with a result. The finish button is
+  // hidden when there is no activity, and this guard protects every caller.
+  if (!hasStudyActivity()) return;
+  const recallAttempts = studySession.attempts;
+  const recallPasses = studySession.passes;
+  const mastered = [...studySession.mastered];
+  const codeAttempts = studySession.codeAttempts;
+  const codePasses = studySession.codePasses;
+  const completedTopics = studySession.completedTopicIds.length;
+  const totalActivities = recallAttempts + codeAttempts;
+  const totalPasses = recallPasses + codePasses;
+  resetStudySession();
 
   lastNextAction = null;
   $("#result-attempt-block").hidden = true;
   $("#result-session-block").hidden = false;
   $("#result-title").textContent = "Sesi Belajarmu Selesai";
-  $("#session-attempts").textContent = String(attempts);
-  $("#session-passes").textContent = String(passes);
-  $("#session-mastered").textContent = String(mastered.length);
+  $("#session-attempts").textContent = String(totalActivities);
+  $("#session-passes").textContent = String(totalPasses);
+  $("#session-mastered").textContent = String(completedTopics);
   ($("#result-next-btn") as HTMLButtonElement).hidden = true;
   ($("#result-retry-btn") as HTMLButtonElement).hidden = true;
   ($("#result-lesson-btn") as HTMLButtonElement).hidden = true;
 
   const tips: string[] = [];
-  if (attempts === 0) {
-    tips.push(
-      "Kamu belum mengerjakan soal di sesi ini. Mulai dari topik pertama yang terbuka di peta jalur, pahami materinya, lalu jawab soalnya.",
-    );
-  } else {
+  if (recallAttempts > 0) {
     if (mastered.length > 0) {
       tips.push(
-        `Kamu menuntaskan: ${mastered.join(", ")}. Beri jeda sebentar, lalu lanjut ke konsep berikutnya saat siap.`,
+        `Kamu menguasai: ${mastered.join(", ")}. Beri jeda sebentar, lalu lanjut saat siap.`,
       );
     }
-    if (passes < attempts) {
+    if (recallPasses < recallAttempts) {
       tips.push(
         "Untuk soal yang belum lolos, baca ulang materinya besok lalu coba lagi — pengulangan berjarak membuat ingatan awet.",
       );
     }
-    if (passes === attempts && attempts > 0) {
-      tips.push("Semua soal sesi ini lolos. Naikkan tantangannya dengan membuka bab berikutnya.");
+    if (recallPasses === recallAttempts) {
+      tips.push("Semua pemahaman di sesi ini lolos. Lanjutkan ke langkah berikutnya saat sudah segar.");
     }
+  }
+  if (codeAttempts > 0) {
+    if (codePasses === codeAttempts) {
+      tips.push("Latihan kode sesi ini lolos semua. Simpan draf baikmu sebagai referensi.");
+    } else {
+      tips.push(
+        "Ada latihan kode yang belum lolos. Baca petunjuk dan elemen wajibnya, lalu perbaiki kodenya.",
+      );
+    }
+  }
+  if (completedTopics > 0) {
+    tips.push(`${completedTopics} topik tuntas di sesi ini — topik berikutnya sudah terbuka di peta jalur.`);
   }
   if (lastDueCount > 0) {
     tips.push(`${lastDueCount} tinjauan jatuh tempo menunggu di dashboard.`);
@@ -2254,10 +2629,23 @@ function showSessionResult(): void {
 
 async function handleRecall(e: SubmitEvent): Promise<void> {
   e.preventDefault();
-  if (!activeConcept) return;
+  if (!activeConcept || recallSubmitting) return;
   const answerEl = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
   const errorEl = $("#recall-error");
   const answer = answerEl?.value.trim() ?? "";
+  errorEl.hidden = true;
+  if (!answer) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Tulis jawaban dulu sebelum memeriksa.";
+    answerEl?.focus();
+    return;
+  }
+  const submitBtn = document.getElementById("recall-submit") as HTMLButtonElement | null;
+  recallSubmitting = true;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Memeriksa...";
+  }
 
   try {
     const concept = activeConcept;
@@ -2266,11 +2654,7 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
       { method: "POST", body: JSON.stringify({ answer }) },
     );
 
-    sessionAttempts += 1;
-    if (outcome.record.passed) sessionPasses += 1;
-    if (outcome.state === "mastered" && !sessionMastered.includes(concept.concept.title)) {
-      sessionMastered.push(concept.concept.title);
-    }
+    recordRecallActivity(concept.concept.title, outcome);
     lastOutcomeNext = outcome.next ?? null;
     renderAttemptResult(concept, outcome, undefined);
     showPage("page-result");
@@ -2292,6 +2676,12 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
   } catch (error) {
     errorEl.hidden = false;
     errorEl.textContent = (error as Error).message;
+  } finally {
+    recallSubmitting = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Periksa Jawaban";
+    }
   }
 }
 
@@ -2309,8 +2699,8 @@ function setAssessmentLock(locked: boolean): void {
   const menuBtn = document.getElementById("topbar-menu-btn") as HTMLButtonElement | null;
   if (menuBtn) menuBtn.disabled = locked;
   if (locked) {
-    const topbarMenu = document.getElementById("topbar-menu");
-    if (topbarMenu) topbarMenu.hidden = true;
+    closeSideMenu(false);
+    closeOpenOverlays();
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
     $("#logo-bg").classList.remove("logo-bg--subtle");
@@ -2320,8 +2710,8 @@ function setAssessmentLock(locked: boolean): void {
 }
 
 function openLevelChange(): void {
-  $("#topbar-menu").hidden = true;
-  ($("#topbar-menu-btn") as HTMLButtonElement).setAttribute("aria-expanded", "false");
+  closeSideMenu(false);
+  closeOpenOverlays();
   renderLevelChange();
   showPage("page-level-change");
   updateProgressDots(4);
@@ -2710,7 +3100,17 @@ async function init(): Promise<void> {
     });
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeOpenOverlays();
+    if (e.key === "Escape") {
+      if (document.getElementById("topbar-menu")?.hidden === false) {
+        closeSideMenu(true);
+        return;
+      }
+      closeOpenOverlays();
+      return;
+    }
+    if (e.key === "Tab" && document.getElementById("topbar-menu")?.hidden === false) {
+      trapSideMenuFocus(e);
+    }
   });
 
   // Auth page
@@ -2733,9 +3133,6 @@ async function init(): Promise<void> {
     updateProgressDots(3);
   });
 
-  // Dashboard
-  $("#logout-btn").addEventListener("click", logout);
-
   // Recall
   $("#recall-form").addEventListener("submit", handleRecall);
   $("#tracks-menu-btn").addEventListener("click", () => {
@@ -2751,16 +3148,10 @@ async function init(): Promise<void> {
     updateProgressDots(4);
   });
   for (const backId of ["tracks-back", "reviews-back", "coach-back"]) {
-    $(`#${backId}`).addEventListener("click", () => {
-      showPage("page-dashboard");
-      updateProgressDots(4);
-    });
+    $(`#${backId}`).addEventListener("click", () => void goDashboard());
   }
   $("#finish-session-btn").addEventListener("click", showSessionResult);
-  $("#result-home-btn").addEventListener("click", () => {
-    showPage("page-dashboard");
-    updateProgressDots(4);
-  });
+  $("#result-home-btn").addEventListener("click", () => void goDashboard());
   $("#result-retry-btn").addEventListener("click", () => {
     if (activeConcept) openRecall(activeConcept);
   });
@@ -2773,7 +3164,7 @@ async function init(): Promise<void> {
   $("#code-submit").addEventListener("click", () => void handleCodeSubmit());
   $("#code-back").addEventListener("click", () => {
     if (activeCodeTopic) void openLesson(activeCodeTopic.track_id, activeCodeTopic.id);
-    else showPage("page-dashboard");
+    else void goDashboard();
   });
   $("#code-answer").addEventListener("input", () => {
     if (!activeCodeTopic) return;
@@ -2781,18 +3172,10 @@ async function init(): Promise<void> {
     if (value.length <= 20000) localStorage.setItem(codeDraftKey(activeCodeTopic.id), value);
   });
   $("#menu-level-btn").addEventListener("click", openLevelChange);
-  $("#level-change-back").addEventListener("click", () => {
-    showPage("page-dashboard");
-    updateProgressDots(4);
-    void loadDashboard();
-  });
+  $("#level-change-back").addEventListener("click", () => void goDashboard());
   $("#level-change-submit").addEventListener("click", () => void submitLevelChange());
   $("#assessment-submit").addEventListener("click", () => void submitAssessment(false));
-  $("#assessment-done-btn").addEventListener("click", () => {
-    showPage("page-dashboard");
-    updateProgressDots(4);
-    void loadDashboard();
-  });
+  $("#assessment-done-btn").addEventListener("click", () => void goDashboard());
   $("#menu-code-learning").addEventListener("change", async (e) => {
     const checkbox = e.target as HTMLInputElement;
     const desired = checkbox.checked;
@@ -2831,27 +3214,20 @@ async function init(): Promise<void> {
   $("#result-next-btn").addEventListener("click", () => {
     lastNextAction?.();
   });
-  // Top-right hamburger menu (Akun / Pengaturan / Bantuan).
-  const topbarMenu = $("#topbar-menu");
+  // Side drawer menu (Akun / Pengaturan / Bantuan).
   const topbarMenuBtn = $("#topbar-menu-btn") as HTMLButtonElement;
-  const setMenuOpen = (open: boolean) => {
-    topbarMenu.hidden = !open;
-    topbarMenuBtn.setAttribute("aria-expanded", String(open));
-  };
-  topbarMenuBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setMenuOpen(topbarMenu.hidden);
+  topbarMenuBtn.addEventListener("click", () => {
+    const isOpen = document.getElementById("topbar-menu")?.hidden === false;
+    setSideMenuOpen(!isOpen, true);
   });
-  document.addEventListener("click", (e) => {
-    if (!topbarMenu.hidden && !(e.target as HTMLElement).closest(".topbar-menu-wrap")) {
-      setMenuOpen(false);
-    }
+  document.getElementById("side-menu-backdrop")?.addEventListener("click", () => {
+    closeSideMenu(true);
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !topbarMenu.hidden) setMenuOpen(false);
+  document.getElementById("side-menu-close")?.addEventListener("click", () => {
+    closeSideMenu(true);
   });
   $("#menu-logout-btn").addEventListener("click", () => {
-    setMenuOpen(false);
+    closeSideMenu(false);
     void logout();
   });
   $("#menu-cancel-track-btn").addEventListener("click", () => {
@@ -2860,16 +3236,16 @@ async function init(): Promise<void> {
     const ok = window.confirm(
       `Batalkan jalur "${selected}"?\n\nProgres belajarmu tetap disimpan dan bisa dilanjutkan kapan saja.`,
     );
-    setMenuOpen(false);
+    closeSideMenu(false);
     if (ok) void cancelTrack(menuSelectedTrackId);
   });
 
   $("#brand-link").addEventListener("click", (e) => {
     e.preventDefault();
+    if (assessmentState) return;
     if (currentUser) {
       closeOpenOverlays();
-      showPage("page-dashboard");
-      updateProgressDots(4);
+      void goDashboard();
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -2878,8 +3254,7 @@ async function init(): Promise<void> {
   // Exit from lesson/recall subpanels back to the dashboard summary
   // (forgiving a misclick deep inside a topic).
   const exitToSummary = () => {
-    showPage("page-dashboard");
-    updateProgressDots(4);
+    void goDashboard();
   };
   $("#lesson-back").addEventListener("click", exitToSummary);
   $("#recall-exit").addEventListener("click", exitToSummary);

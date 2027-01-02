@@ -100,10 +100,12 @@ pub struct TopicSummary {
     pub graded: bool,
     pub completed: bool,
     pub state: KnowledgeState,
+    pub attempts: u32,
     pub code_available: bool,
     pub code_required: bool,
     pub code_passed: bool,
     pub code_best_score: u32,
+    pub code_attempts: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -441,8 +443,16 @@ impl LearningEngine {
                         })
                         .unwrap_or(false);
                     let viewed = user.viewed_topics.contains(topic.id);
+                    let concept_attempts = concept_id
+                        .map(|id| Self::progress_of(user, id).attempts)
+                        .unwrap_or(0);
                     let code_required = Self::code_required(user, track.id, topic.id);
                     let code_passed = Self::code_passed(user, topic.id);
+                    let code_attempts = user
+                        .code_progress
+                        .get(topic.id)
+                        .map(|p| p.attempts.max(0) as u32)
+                        .unwrap_or(0);
                     let action = if !viewed {
                         "material"
                     } else if !concept_passed {
@@ -464,6 +474,8 @@ impl LearningEngine {
                         "phase_label": phase_label(phase),
                         "concept_id": concept_id,
                         "action": action,
+                        "attempts": concept_attempts,
+                        "code_attempts": code_attempts,
                         "code_required": code_required,
                         "code_passed": code_passed,
                     }));
@@ -575,6 +587,7 @@ impl LearningEngine {
             });
             for (ti, topic) in chapter.topics.iter().enumerate() {
                 let code_progress = user.code_progress.get(topic.id);
+                let graded_topic = Self::graded_topic(chapter, topic);
                 topics.push(TopicSummary {
                     id: topic.id,
                     title: topic.title,
@@ -584,15 +597,19 @@ impl LearningEngine {
                     phase,
                     phase_label: phase_label(phase),
                     ready: Self::topic_ready(&user, track, ci, ti)?,
-                    graded: Self::graded_topic(chapter, topic).is_some(),
+                    graded: graded_topic.is_some(),
                     completed: Self::topic_complete(&user, track, chapter, topic),
                     state: Self::topic_state(&user, topic),
+                    attempts: graded_topic
+                        .map(|id| Self::progress_of(&user, id).attempts)
+                        .unwrap_or(0),
                     code_available: Self::code_exercise(track.id, topic.id).is_some(),
                     code_required: Self::code_required(&user, track.id, topic.id),
                     code_passed: code_progress.map(|p| p.passed).unwrap_or(false),
                     code_best_score: code_progress
                         .map(|p| p.best_score.max(0) as u32)
                         .unwrap_or(0),
+                    code_attempts: code_progress.map(|p| p.attempts.max(0) as u32).unwrap_or(0),
                 });
             }
         }
@@ -682,6 +699,7 @@ impl LearningEngine {
             "code_available": exercise.is_some(),
             "code_passed": code_progress.map(|p| p.passed).unwrap_or(false),
             "code_best_score": code_progress.map(|p| p.best_score.max(0) as u32).unwrap_or(0),
+            "code_attempts": code_progress.map(|p| p.attempts.max(0) as u32).unwrap_or(0),
             "code_exercise": code_exercise,
         }))
     }
