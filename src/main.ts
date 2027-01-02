@@ -1836,26 +1836,43 @@ function renderLesson(topic: TopicDetail): void {
   action.replaceChildren();
 
   if (topic.concept) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn btn-block";
-    btn.textContent = "Lanjut ke Pemahaman →";
-    btn.disabled = !topic.concept.ready && topic.state !== "mastered";
-    btn.addEventListener("click", () => {
+    const recallBtn = document.createElement("button");
+    recallBtn.type = "button";
+    recallBtn.className = "btn btn-block";
+    recallBtn.textContent = conceptPassed
+      ? "Tinjau Ulang Pemahaman"
+      : "Lanjut ke Pemahaman →";
+    recallBtn.disabled = !topic.concept.ready && topic.state !== "mastered";
+    recallBtn.addEventListener("click", () => {
       if (topic.concept) openRecall(topic.concept);
     });
-    action.append(btn);
 
-    if (!btn.disabled) {
+    const codeNext = topic.code_required && conceptPassed && !topic.code_passed;
+    if (codeNext) {
+      const codeBtn = document.createElement("button");
+      codeBtn.type = "button";
+      codeBtn.className = "btn btn-block";
+      codeBtn.id = "lesson-code-next";
+      codeBtn.textContent = "Lanjut ke Latihan Kode →";
+      codeBtn.addEventListener("click", () => {
+        void openTopicCode(topic.track_id, topic.id);
+      });
+      recallBtn.className = "btn btn-quiet btn-block";
+      action.append(codeBtn, recallBtn);
+    } else {
+      action.append(recallBtn);
+    }
+
+    if (!recallBtn.disabled) {
       const hint = document.createElement("p");
       hint.className = "hint";
       hint.style.marginTop = "8px";
-      if (topic.code_required && !topic.code_passed && !conceptPassed) {
-        hint.textContent =
-          "Alur wajib topik ini: pahami materi → buktikan pemahaman (skor minimal 95) → latihan kode. Latihan kode terbuka setelah pemahaman lolos.";
-      } else if (topic.code_required && !topic.code_passed) {
+      if (codeNext) {
         hint.textContent =
           "Pemahamanmu sudah lolos. Lanjutkan ke latihan kode wajib untuk menuntaskan topik ini.";
+      } else if (topic.code_required && !topic.code_passed) {
+        hint.textContent =
+          "Alur wajib topik ini: pahami materi → buktikan pemahaman (skor minimal 95) → latihan kode. Latihan kode terbuka setelah pemahaman lolos.";
       } else if (topic.code_required && topic.code_passed) {
         hint.textContent =
           "Topik ini sudah tuntas (pemahaman + latihan kode). Kamu tetap bisa meninjau ulang pemahaman.";
