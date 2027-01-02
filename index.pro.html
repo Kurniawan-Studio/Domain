@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="comfort">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121915" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content="Domain: Platform pembelajaran terstruktur dengan Active Recall, Spaced Repetition, dan Feynman Technique untuk penguasaan skill teknologi." />
+  <title>Domain — Platform Pembelajaran Terstruktur</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png" />
+
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Domain" />
+
+  <!-- Preload critical assets -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'" />
+
+  <link rel="stylesheet" href="/styles.pro.css" />
+
+  <script type="module" src="/main.pro.ts"></script>
+</head>
+<body>
+  <!-- Theme transition guard - prevents flash of wrong theme -->
+  <script>
+    (function() {
+      try {
+        var theme = localStorage.getItem('domain_theme') || 'comfort';
+        var readingTheme = localStorage.getItem('domain_reading_theme') || 'comfort';
+        var readingSize = localStorage.getItem('domain_reading_size') || '17';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.readingTheme = readingTheme;
+        document.documentElement.style.setProperty('--reading-size', readingSize + 'px');
+      } catch (e) {}
+    })();
+  </script>
+
+  <div id="app" class="shell">
+    <!-- Topbar -->
+    <header class="topbar" id="topbar" hidden>
+      <a class="brand" href="/" aria-label="Domain: beranda" id="brand-link">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </span>
+        <span class="brand-text">Domain</span>
+      </a>
+
+      <button type="button" class="menu-button" id="topbar-menu-btn"
+              aria-haspopup="dialog" aria-expanded="false"
+              aria-controls="topbar-menu" aria-label="Buka menu">
+        <span class="menu-button-lines" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </span>
+        <span>Menu</span>
+      </button>
+    </header>
+
+    <main id="main-content">
+      <!-- ============================================================================
+           PAGE 1: TOPIC SELECTION (Onboarding Step 1)
+           ============================================================================ -->
+      <section class="panel reveal" id="page-topic" aria-labelledby="topic-title">
+        <div class="page-indicator" aria-label="Progress langkah">
+          <span class="page-dot active" data-step="1"></span>
+          <span class="page-dot" data-step="2"></span>
+          <span class="page-dot" data-step="3"></span>
+          <span class="page-dot" data-step="4"></span>
+        </div>
+
+        <div class="hero" id="hero-section">
+          <span class="eyebrow">Pilih jalurmu</span>
+          <h1 id="topic-title">Mau belajar<br />apa hari ini?</h1>
+        </div>
+
+        <p class="hint page-intro">
+          Pilih satu atau lebih topik yang diminati. Domain akan susun jalur belajar personal untukmu.
+        </p>
+
+        <button type="button" class="menu-trigger picker-trigger" id="topic-menu-btn"
+                aria-haspopup="dialog" aria-controls="topic-overlay">
+          <span class="picker-copy">
+            <span class="picker-kicker">Topik diminati</span>
+            <span class="picker-value" id="topic-trigger-value">Pilih topik</span>
+          </span>
+          <span class="menu-count" id="topic-menu-count" hidden>0</span>
+          <span class="picker-chevron" aria-hidden="true">›</span>
+        </button>
+        <p class="menu-summary" id="topic-summary">Belum ada topik dipilih.</p>
+
+        <!-- Topic Selection Overlay -->
+        <div class="overlay" id="topic-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="topic-overlay-title">
+          <div class="overlay-backdrop" data-close-overlay></div>
+          <div class="overlay-sheet">
+            <div class="overlay-head">
+              <h2 id="topic-overlay-title">Topik yang diminati</h2>
+              <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu topik">
+                <span class="icon-glyph" aria-hidden="true">×</span>
+              </button>
+            </div>
+            <div class="overlay-body">
+              <fieldset class="survey-group">
+                <legend>Pilih satu atau lebih topik</legend>
+                <div class="choice-grid" id="topic-grid"></div>
+              </fieldset>
+              <p id="topic-error" class="error" role="alert" hidden></p>
+            </div>
+            <div class="overlay-foot">
+              <p id="topic-hint" class="hint">Pilih minimal satu topik untuk melanjutkan.</p>
+              <button type="button" class="btn btn-block" id="topic-next" disabled>Lanjut ke Tingkat →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 2: LEVEL SELECTION (Onboarding Step 2)
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-level" aria-labelledby="level-title" hidden>
+        <div class="page-indicator" aria-label="Progress langkah">
+          <span class="page-dot completed" data-step="1"></span>
+          <span class="page-dot active" data-step="2"></span>
+          <span class="page-dot" data-step="3"></span>
+          <span class="page-dot" data-step="4"></span>
+        </div>
+
+        <div class="hero" id="hero-section-level">
+          <span class="eyebrow">Tingkat kemampuan</span>
+          <h1 id="level-title">Sejauh mana<br />kemampuanmu sekarang?</h1>
+        </div>
+
+        <p class="hint page-intro page-intro--tight">
+          Ini penempatan kognitif, bukan nilai materi. Level di atas Pemula wajib asesmen 10 menit setelah akun dibuat.
+        </p>
+
+        <button type="button" class="menu-trigger picker-trigger" id="level-menu-btn"
+                aria-haspopup="dialog" aria-controls="level-overlay">
+          <span class="picker-copy">
+            <span class="picker-kicker">Tingkat kemampuan</span>
+            <span class="picker-value" id="level-trigger-value">Pilih tingkat</span>
+          </span>
+          <span class="menu-count" id="level-menu-count" hidden>OK</span>
+          <span class="picker-chevron" aria-hidden="true">›</span>
+        </button>
+        <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih.</p>
+
+        <div class="overlay" id="level-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="level-overlay-title">
+          <div class="overlay-backdrop" data-close-overlay></div>
+          <div class="overlay-sheet">
+            <div class="overlay-head">
+              <h2 id="level-overlay-title">Pilih satu tingkat</h2>
+              <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu tingkat">
+                <span class="icon-glyph" aria-hidden="true">×</span>
+              </button>
+            </div>
+            <div class="overlay-body">
+              <fieldset class="survey-group">
+                <legend>Pilih tingkat kemampuan</legend>
+                <div class="choice-grid" id="level-grid"></div>
+              </fieldset>
+              <p id="level-error" class="error" role="alert" hidden></p>
+            </div>
+            <div class="overlay-foot">
+              <p id="level-hint" class="hint">Level di atas Pemula memerlukan asesmen 10 menit.</p>
+              <button type="button" class="btn btn-block" id="level-next" disabled>Lanjut ke Akun →</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-quiet btn-block" id="level-back">← Kembali</button>
+
+        <label class="menu-toggle" for="code-learning-toggle">
+          <input type="checkbox" id="code-learning-toggle" checked />
+          <span>
+            <strong>Belajar Kode</strong>
+            <small>Latihan kode wajib di topik non-AI. Nonaktifkan bila ingin fokus pemahaman dulu.</small>
+          </span>
+        </label>
+
+        <button type="button" class="btn btn-block" id="level-next" disabled>Lanjut ke Akun →</button>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 3: AUTH (Onboarding Step 3)
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-auth" aria-labelledby="auth-title" hidden>
+        <div class="page-indicator" aria-label="Progress langkah">
+          <span class="page-dot completed" data-step="1"></span>
+          <span class="page-dot completed" data-step="2"></span>
+          <span class="page-dot active" data-step="3"></span>
+          <span class="page-dot" data-step="4"></span>
+        </div>
+
+        <div class="hero" id="hero-section-auth">
+          <span class="eyebrow" id="auth-eyebrow">Masuk ke Domain</span>
+          <h1 id="auth-title">Simpan progresmu<br />selamanya.</h1>
+        </div>
+
+        <form id="login-form" class="auth-form" novalidate>
+          <div class="field-group">
+            <label for="login-email" class="label">Email</label>
+            <input type="email" id="login-email" name="email" autocomplete="email"
+                   placeholder="kamu@contoh.com" required />
+            <div class="error-text" id="login-email-error" hidden></div>
+          </div>
+          <div class="field-group">
+            <label for="login-password" class="label">Kata Sandi</label>
+            <div style="position: relative;">
+              <input type="password" id="login-password" name="password" autocomplete="current-password"
+                     placeholder="••••••••" required />
+              <button type="button" class="icon-btn" id="login-password-toggle" aria-label="Tampilkan/ sembunyikan kata sandi"
+                      style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%);">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path id="login-password-eye-open" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8"/><circle cx="12" cy="12" r="3"/>
+                  <path id="login-password-eye-closed" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-4.42 0-7.99-3.58-7.99-8s3.57-8 7.99-8c2.37 0 4.52.93 6.24 2.34" style="display:none"/>
+                  <line x1="1" y1="1" x2="23" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <div class="error-text" id="login-password-error" hidden></div>
+          </div>
+          <div class="error-text" id="login-error" role="alert" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+          </div>
+
+          <p class="auth-footer">
+            Belum punya akun?
+            <button type="button" id="auth-toggle" class="link-btn">Daftar di sini</button>
+          </p>
+
+          <button type="button" class="btn btn-quiet btn-block" id="auth-back">← Kembali</button>
+          <button type="button" class="btn btn-quiet btn-block hidden" id="auth-skip">Lewati (Offline)</button>
+        </form>
+
+        <!-- Register Form (hidden by default) -->
+        <form id="register-form" class="auth-form hidden" novalidate>
+          <div class="field-group">
+            <label for="register-name" class="label">Nama</label>
+            <input type="text" id="register-name" name="name" autocomplete="name"
+                   placeholder="Nama kamu" required maxlength="50" />
+            <div class="error-text" id="register-name-error" hidden></div>
+          </div>
+          <div class="field-group">
+            <label for="register-email" class="label">Email</label>
+            <input type="email" id="register-email" name="email" autocomplete="email"
+                   placeholder="kamu@contoh.com" required />
+            <div class="error-text" id="register-email-error" hidden></div>
+          </div>
+          <div class="field-group">
+            <label for="register-password" class="label">Kata Sandi</label>
+            <div style="position: relative;">
+              <input type="password" id="register-password" name="password" autocomplete="new-password"
+                     placeholder="Minimal 8 karakter" required minlength="8" />
+              <button type="button" class="icon-btn" id="register-password-toggle" aria-label="Tampilkan/ sembunyikan kata sandi"
+                      style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%);">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+            <div class="error-text" id="register-password-error" hidden></div>
+            <p class="help-text">Minimal 8 karakter</p>
+          </div>
+          <div class="error-text" id="register-error" role="alert" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-block">Buat Akun</button>
+          </div>
+
+          <p class="auth-footer">
+            Sudah punya akun?
+            <button type="button" id="auth-toggle-back" class="link-btn">Masuk di sini</button>
+          </p>
+
+          <button type="button" class="btn btn-quiet btn-block" id="auth-back">← Kembali</button>
+        </form>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 4: FORGOT / RESET PASSWORD
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-forgot" aria-labelledby="forgot-title" hidden>
+        <div class="hero" id="hero-section-forgot">
+          <h1 id="forgot-title">Atur ulang kata sandimu.</h1>
+        </div>
+
+        <form id="forgot-request-form" class="auth-form" novalidate>
+          <div class="field-group">
+            <label for="forgot-email" class="label">Email</label>
+            <input type="email" id="forgot-email" name="email" autocomplete="email"
+                   placeholder="kamu@contoh.com" required />
+          </div>
+          <p id="forgot-status" class="success" role="status" hidden></p>
+          <div class="error-text" id="forgot-request-error" role="alert" hidden></div>
+          <button type="submit" class="btn btn-block" id="forgot-send-btn">Kirim Kode</button>
+        </form>
+
+        <form id="forgot-reset-form" class="auth-form hidden" novalidate>
+          <div class="field-group">
+            <label for="forgot-code" class="label">Kode Reset (32 karakter)</label>
+            <input type="text" id="forgot-code" name="code" autocomplete="one-time-code"
+                   inputmode="text" autocapitalize="characters" spellcheck="false"
+                   placeholder="Tempel kode 32 karakter" maxlength="80" required />
+          </div>
+          <div class="field-group">
+            <label for="forgot-new-password" class="label">Kata Sandi Baru</label>
+            <input type="password" id="forgot-new-password" name="new_password" autocomplete="new-password"
+                   placeholder="Minimal 8 karakter" minlength="8" required />
+          </div>
+          <div class="field-group">
+            <label for="forgot-confirm-password" class="label">Konfirmasi Kata Sandi</label>
+            <input type="password" id="forgot-confirm-password" name="confirm_password" autocomplete="new-password"
+                   placeholder="Ulangi kata sandi baru" minlength="8" required />
+          </div>
+          <div class="error-text" id="forgot-reset-error" role="alert" hidden></div>
+          <button type="submit" class="btn btn-block" id="forgot-reset-btn">Reset Kata Sandi</button>
+        </form>
+
+        <button type="button" id="forgot-back" class="link-btn">← Kembali ke masuk</button>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 5: DASHBOARD
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-dashboard" aria-labelledby="dashboard-title" hidden>
+        <div class="dashboard-header">
+          <div>
+            <h1 class="dashboard-title" id="dashboard-title">Ringkasan Belajar</h1>
+            <p class="dashboard-subtitle" id="dashboard-subtitle">Satu langkah kecil hari ini tetap berarti.</p>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value" id="stat-concepts">0</div>
+            <div class="stat-label">Konsep Dikuasai</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-topics">0</div>
+            <div class="stat-label">Topik Selesai</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-streak">0</div>
+            <div class="stat-label">Hari Beruntun</div>
+          </div>
+        </div>
+
+        <h2 class="section-title" id="continue-learning-title">Langkah Belajar</h2>
+        <div id="continue-learning" class="hint">Memuat langkah selanjutnya...</div>
+
+        <p class="quick-links-label">Akses cepat</p>
+        <nav class="dash-menu" aria-label="Akses cepat">
+          <button type="button" class="dash-menu-item" id="tracks-menu-btn">
+            <span class="dash-menu-text">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/>
+              </svg>
+              <span>Jalur</span>
+            </span>
+          </button>
+          <button type="button" class="dash-menu-item" id="reviews-menu-btn">
+            <span class="dash-menu-text">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36"/><path d="M3.51 15a9 9 0 0 0 14.85 3.36L1 22"/>
+              </svg>
+              <span>Tinjauan</span>
+            </span>
+            <span class="menu-count" id="reviews-menu-count" hidden>0</span>
+          </button>
+          <button type="button" class="dash-menu-item" id="coach-menu-btn">
+            <span class="dash-menu-text">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+              </svg>
+              <span>Coach AI</span>
+            </span>
+          </button>
+        </nav>
+
+        <!-- Study Session Panel (hidden until activity) -->
+        <div id="study-session" class="study-session" hidden>
+          <div class="session-header">
+            <h3>Sesi Belajar</h3>
+            <small id="study-session-summary">—</small>
+          </div>
+          <button type="button" class="btn btn-block" id="finish-session-btn" hidden>Selesai Belajar: Lihat Hasil &amp; Saran</button>
+        </div>
+
+        <!-- Track Cards Grid -->
+        <div id="dashboard-tracks" class="tracks-grid"></div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 6: TRACKS
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-tracks" aria-labelledby="tracks-title" hidden>
+        <div class="page-header">
+          <h1 class="page-heading" id="tracks-title">Jalur Belajar</h1>
+          <button type="button" class="icon-btn" id="tracks-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+        </div>
+        <div class="track-list" id="dashboard-tracks"></div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 7: TRACK MAP
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-map" aria-labelledby="map-title" hidden>
+        <div class="page-header">
+          <h2 id="map-title">Peta jalur</h2>
+          <button type="button" class="mini-btn" id="map-back" aria-label="Kembali ke Jalur">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+        </div>
+        <div class="map-list" id="map-list">
+          <p class="hint">Memuat peta…</p>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 8: LESSON
+           ============================================================================ -->
+      <section class="panel reveal hidden docs-panel" id="page-lesson" aria-labelledby="lesson-title" hidden>
+        <div class="lesson-toolbar">
+          <button type="button" class="mini-btn" id="lesson-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+          <div class="toolbar-center">
+            <span class="docs-toolbar-kicker" id="lesson-chapter"></span>
+            <h1 id="lesson-title" class="docs-title">Materi</h1>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="mini-btn theme-cycle-btn" id="lesson-theme-btn" data-theme-cycle aria-label="Ganti tema">Tema: Nyaman</button>
+            <button type="button" class="mini-btn" id="lesson-font-dec" data-font-dec aria-label="Perkecil ukuran tulisan">A−</button>
+            <button type="button" class="mini-btn" id="lesson-font-inc" data-font-inc aria-label="Perbesar ukuran tulisan">A+</button>
+          </div>
+        </div>
+
+        <div class="docs-grid">
+          <nav class="docs-sidebar" id="lesson-nav" aria-label="Daftar topik">
+            <ol class="docs-toc" id="lesson-toc"></ol>
+          </nav>
+
+          <article class="docs-article" id="lesson-article" tabindex="-1">
+            <div id="lesson-meta" class="lesson-meta"></div>
+            <h1 id="lesson-title-main" class="docs-title">Materi</h1>
+
+            <section id="lesson-section-summary" class="docs-section">
+              <p id="lesson-brief" class="lesson-brief docs-lead"></p>
+            </section>
+
+            <section id="lesson-section-guide" class="docs-section">
+              <div id="lesson-guide" class="lesson-guide"></div>
+            </section>
+
+            <section id="lesson-section-points" class="docs-section">
+              <ul id="lesson-points" class="lesson-points"></ul>
+            </section>
+
+            <section id="lesson-section-sandbox" class="docs-section docs-sandbox">
+              <div class="sandbox-header">
+                <h3>Sandbox / Catatan</h3>
+                <div class="sandbox-actions">
+                  <span class="docs-save-status" id="lesson-note-status" role="status" aria-live="polite">Belum ada catatan</span>
+                  <button type="button" class="mini-btn" id="lesson-note-clear">Hapus catatan</button>
+                </div>
+              </div>
+              <textarea id="lesson-note" class="sandbox-note" rows="6" maxlength="4000"
+                        placeholder="Mulai tulis ringkasan atau pertanyaan yang masih mengganjal…"></textarea>
+              <div class="sandbox-footer">
+                <span class="hint" id="lesson-note-count">0/4000 karakter</span>
+              </div>
+            </section>
+
+            <section id="lesson-section-sources" class="docs-section lesson-sources">
+              <div id="lesson-sources"></div>
+            </section>
+
+            <section id="lesson-section-action" class="docs-section docs-next">
+              <div id="lesson-action"></div>
+            </section>
+          </article>
+
+          <nav class="docs-toc-sidebar" id="lesson-toc-sidebar" aria-label="Daftar isi materi">
+            <ol id="lesson-toc-list"></ol>
+          </nav>
+
+          <div class="docs-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Kemajuan baca">
+            <div id="lesson-reading-progress"></div>
+          </div>
+          <p class="docs-progress-label" id="lesson-progress-label">0% terbaca</p>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 9: CODE EDITOR
+           ============================================================================ -->
+      <section class="panel reveal hidden ide-panel" id="page-code" aria-labelledby="code-title" hidden>
+        <div class="ide-toolbar">
+          <button type="button" class="mini-btn" id="code-back" aria-label="Kembali ke Materi">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+          <div class="toolbar-center">
+            <h1 id="code-title" class="ide-title">Latihan Kode</h1>
+          </div>
+          <div class="toolbar-actions">
+            <span class="ide-save-status" id="code-save-status" role="status" aria-live="polite">Draf tersimpan otomatis</span>
+            <span class="ide-draft-chip" id="code-draft-chip">Siap</span>
+            <button type="button" class="mini-btn" id="code-copy-btn" aria-label="Salin kode">Salin</button>
+            <button type="button" class="mini-btn" id="code-reset-btn" aria-label="Reset ke template">Reset</button>
+          </div>
+        </div>
+
+        <div class="ide-grid">
+          <div class="ide-sidebar" id="ide-sidebar">
+            <div id="code-meta" class="lesson-meta ide-meta"></div>
+            <ol class="flow-steps" id="code-steps"></ol>
+
+            <h2 id="ide-material-heading" class="ide-material-title">Materi topik</h2>
+            <p id="code-topic-brief" class="ide-brief"></p>
+            <details id="code-material-guide" class="ide-details" open>
+              <summary>Panduan</summary>
+              <p id="code-topic-guide"></p>
+            </details>
+            <ul id="code-topic-points" class="lesson-points"></ul>
+
+            <div class="ide-divider"></div>
+
+            <details id="code-hints" class="ide-details">
+              <summary>Petunjuk</summary>
+              <ul id="code-hints-list"></ul>
+            </details>
+          </div>
+
+          <div class="ide-main">
+            <div class="ide-editor-pane">
+              <div class="editor-header">
+                <span id="code-file-name">main.js</span>
+                <div class="editor-actions">
+                  <button type="button" class="mini-btn" id="code-copy-btn" aria-label="Salin kode">Salin</button>
+                  <button type="button" class="mini-btn" id="code-reset-btn" aria-label="Reset ke template">Reset</button>
+                </div>
+              </div>
+              <pre class="editor-gutter" id="code-line-numbers" aria-hidden="true">1</pre>
+              <textarea id="code-editor" class="editor-textarea" spellcheck="false"
+                        aria-label="Editor kode" data-line=""
+                        placeholder="Tulis kode di sini…"></textarea>
+              <div class="editor-footer">
+                <span id="code-line-count">1 baris</span>
+                <span id="code-char-count">0 karakter</span>
+                <span id="code-min-status">Min. 40</span>
+              </div>
+              <div class="error" id="code-error" role="alert" hidden></div>
+              <button type="button" class="btn btn-primary" id="code-submit">Periksa Kode <span class="kbd-hint">Ctrl+↵</span></button>
+            </div>
+
+            <div class="ide-output-pane">
+              <div class="output-header">
+                <span class="ide-pane-label" id="code-output-title">Output</span>
+              </div>
+              <pre id="code-output" class="output-content" aria-live="polite"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 10: RECALL (Active Recall)
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-recall" aria-labelledby="recall-title" hidden>
+        <div class="recall-toolbar">
+          <button type="button" class="mini-btn" id="recall-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+          <div class="toolbar-center">
+            <span class="docs-toolbar-kicker" id="recall-chapter"></span>
+            <h1 id="recall-title" class="docs-title">Active Recall</h1>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="mini-btn theme-cycle-btn" id="recall-theme-btn" data-theme-cycle aria-label="Ganti tema">Tema: Nyaman</button>
+          </div>
+        </div>
+
+        <div class="recall-grid">
+          <div class="recall-sidebar">
+            <div id="recall-meta" class="lesson-meta"></div>
+            <ol class="flow-steps" id="recall-steps"></ol>
+
+            <h2>Pertanyaan</h2>
+            <p id="recall-question" class="recall-question"></p>
+
+            <div class="recall-sandbox">
+              <div class="sandbox-header">
+                <h3>Jawabanmu</h3>
+                <div class="sandbox-actions">
+                  <span class="docs-save-status" id="recall-draft-status" role="status" aria-live="polite">Draf tersimpan</span>
+                  <button type="button" class="mini-btn" id="recall-draft-clear">Hapus draf</button>
+                </div>
+              </div>
+              <form id="recall-form">
+                <textarea id="recall-answer" class="sandbox-note" rows="8" maxlength="5000"
+                          placeholder="Tulis jawaban dengan kata-katamu sendiri. Jelaskan seolah-olah mengajar orang lain…"></textarea>
+                <div class="sandbox-footer">
+                  <span class="hint" id="recall-answer-count">0/5000 karakter</span>
+                  <button type="submit" class="btn btn-primary">Kirim Jawaban <span class="kbd-hint">Ctrl+↵</span></button>
+                </div>
+              </form>
+
+              <nav class="recall-toc" id="recall-toc" aria-label="Daftar isi recall">
+                <ol id="recall-toc-list"></ol>
+              </nav>
+            </div>
+          </div>
+
+          <div class="recall-main">
+            <div class="recall-output">
+              <div class="output-header">
+                <span class="output-title">Hasil</span>
+              </div>
+              <div id="recall-result" class="result-content"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 11: RESULT
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-result" aria-labelledby="result-title" hidden>
+        <div class="result-toolbar">
+          <button type="button" class="mini-btn" id="result-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+          <h1 id="result-title">Hasil</h1>
+        </div>
+
+        <div class="result-card">
+          <div class="result-header">
+            <div class="result-icon" id="result-icon"></div>
+            <h2 id="result-title-main">Hasil</h2>
+            <p id="result-subtitle"></p>
+          </div>
+
+          <div class="result-metrics">
+            <div class="metric">
+              <span class="metric-value" id="result-score">0</span>
+              <span class="metric-label">Skor</span>
+            </div>
+            <div class="metric">
+              <span class="metric-value" id="result-passed">0</span>
+              <span class="metric-label">Lolos</span>
+            </div>
+            <div class="metric">
+              <span class="metric-value" id="result-total">0</span>
+              <span class="metric-label">Total</span>
+            </div>
+          </div>
+
+          <div class="result-feedback" id="result-feedback"></div>
+
+          <div class="result-actions">
+            <button type="button" class="btn btn-quiet btn-block" id="result-lesson-btn">Baca Materi Lagi</button>
+            <button type="button" class="btn btn-quiet btn-block" id="result-retry-btn">Coba Lagi</button>
+            <button type="button" class="btn btn-primary btn-block" id="result-next-btn">Lanjut Topik Berikutnya</button>
+            <button type="button" class="btn btn-quiet btn-block" id="result-home-btn">Kembali ke Dashboard</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 11: REVIEWS
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-reviews" aria-labelledby="reviews-title" hidden>
+        <div class="page-header">
+          <h1 class="page-heading" id="reviews-title">Tinjauan Spaced Repetition</h1>
+          <button type="button" class="mini-btn" id="reviews-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+        </div>
+
+        <div class="review-tabs">
+          <div class="tab-list" role="tablist">
+            <button role="tab" aria-selected="true" data-tab="due" id="tab-due">Jatuh Tempo</button>
+            <button role="tab" aria-selected="false" data-tab="upcoming" id="tab-upcoming">Akan Datang</button>
+            <button role="tab" aria-selected="false" data-tab="completed" id="tab-completed">Selesai</button>
+          </div>
+        </div>
+
+        <div id="due-reviews" class="review-list" role="tabpanel" aria-labelledby="tab-due">
+          <p class="hint">Memuat tinjauan…</p>
+        </div>
+        <div id="upcoming-reviews" class="review-list hidden" role="tabpanel" aria-labelledby="tab-upcoming" hidden>
+          <p class="hint">Memuat tinjauan…</p>
+        </div>
+        <div id="completed-reviews" class="review-list hidden" role="tabpanel" aria-labelledby="tab-completed" hidden>
+          <p class="hint">Memuat tinjauan…</p>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 12: COACH
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-coach" aria-labelledby="coach-title" hidden>
+        <div class="page-header">
+          <h1 class="page-heading" id="coach-title">AI Learning Coach</h1>
+          <button type="button" class="mini-btn" id="coach-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+        </div>
+
+        <div id="ai-coach" class="coach-card">
+          <p class="hint">Memuat saran belajar…</p>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 13: LEVEL CHANGE
+           ============================================================================ -->
+      <section class="panel reveal hidden" id="page-level-change" aria-labelledby="level-change-title" hidden>
+        <div class="page-header">
+          <h1 class="page-heading" id="level-change-title">Ganti Tingkat</h1>
+          <button type="button" class="mini-btn" id="level-change-back" aria-label="Kembali ke Dashboard">
+            <span class="icon-glyph" aria-hidden="true">←</span>
+          </button>
+        </div>
+
+        <div class="level-change-content">
+          <p id="level-change-current">Level saat ini: —</p>
+          <div class="level-options" id="level-change-options"></div>
+          <div class="error" id="level-change-error" hidden></div>
+          <button type="button" class="btn btn-primary btn-block" id="level-change-confirm" disabled>Konfirmasi Perubahan</button>
+        </div>
+      </section>
+
+      <!-- ============================================================================
+           PAGE 14: ASSESSMENT
+           ============================================================================ -->
+      <section class="panel reveal hidden assessment-panel" id="page-assessment" aria-labelledby="assessment-title" hidden>
+        <div class="assessment-header">
+          <h1 id="assessment-title">Asesmen Level</h1>
+          <div class="assessment-meta">
+            <span id="assessment-target">Dasar</span>
+            <span id="assessment-timer" aria-live="polite">10:00</span>
+          </div>
+        </div>
+
+        <div class="assessment-progress">
+          <span id="assessment-progress">0/16</span>
+          <div class="progress-bar">
+            <div class="progress-fill" id="assessment-progress-fill"></div>
+          </div>
+        </div>
+
+        <form id="assessment-form" class="assessment-form">
+          <div id="assessment-questions"></div>
+          <div class="error" id="assessment-error" role="alert" hidden></div>
+          <button type="submit" class="btn btn-primary btn-block" id="assessment-submit">Kirim Jawaban</button>
+        </form>
+
+        <div class="assessment-result hidden" id="assessment-result">
+          <h2>Hasil Asesmen</h2>
+          <div class="result-summary">
+            <span class="result-score" id="assessment-result-score">0</span>
+            <span class="result-detail" id="assessment-result-detail">/100</span>
+          </div>
+          <p id="assessment-result-note"></p>
+          <button type="button" class="btn btn-block" id="assessment-done-btn">Selesai</button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ============================================================================
+         FOOTER
+         ============================================================================ -->
+    <footer class="footer" id="footer" hidden>
+      <p>Domain &copy; 2025 &mdash; Platform Pembelajaran Terstruktur</p>
+    </footer>
+
+    <!-- ============================================================================
+         SIDE DRAWER
+         ============================================================================ -->
+    <div class="side-menu-backdrop" id="side-menu-backdrop" hidden aria-hidden="true"></div>
+    <aside class="side-drawer" id="topbar-menu" hidden role="dialog" aria-modal="true" aria-label="Menu aplikasi">
+      <div class="side-drawer-head">
+        <div>
+          <strong>Menu</strong>
+          <small>Akun &amp; pengaturan belajar</small>
+        </div>
+        <button type="button" class="icon-btn" id="side-menu-close" aria-label="Tutup menu">
+          <span class="icon-glyph" aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div class="side-drawer-body">
+        <section class="menu-section">
+          <h3>Akun</h3>
+          <div class="menu-user-row">
+            <div class="user-info">
+              <span class="user-name" id="menu-user-name">Memuat...</span>
+              <span class="user-level" id="menu-user-email">—</span>
+            </div>
+          </div>
+          <div class="menu-row"><span class="k">Level</span><span class="v" id="menu-user-level">—</span></div>
+          <button type="button" class="btn btn-quiet btn-block menu-level-btn" id="menu-level-btn">Ganti Level</button>
+        </section>
+        <section class="menu-section">
+          <h3>Jalur Aktif</h3>
+          <div class="menu-row"><span class="k">Jalur</span><span class="v" id="menu-track-value">Belum dipilih</span></div>
+          <button type="button" class="btn btn-quiet btn-block danger-btn menu-cancel-btn" id="menu-cancel-track-btn" hidden>Batalkan Jalur</button>
+        </section>
+        <section class="menu-section">
+          <h3>Pengaturan Belajar</h3>
+          <div class="menu-row"><span class="k">Topik</span><span class="v" id="menu-topics-value">—</span></div>
+          <label class="menu-toggle" for="menu-code-learning">
+            <input type="checkbox" id="menu-code-learning" checked />
+            <span><strong>Belajar Kode</strong><small>Latihan kode wajib di topik non-AI. Nonaktifkan bila ingin fokus pemahaman dulu.</small></span>
+          </label>
+        </section>
+        <section class="menu-section">
+          <h3>Tampilan &amp; Kenyamanan</h3>
+          <p class="menu-note">Warna hangat dan huruf lega supaya mata tidak cepat lelah.</p>
+          <div class="theme-options" role="group" aria-label="Tema tampilan">
+            <button type="button" class="theme-option" data-theme-option="comfort" aria-pressed="true">Nyaman</button>
+            <button type="button" class="theme-option" data-theme-option="light" aria-pressed="false">Terang</button>
+            <button type="button" class="theme-option" data-theme-option="dark" aria-pressed="false">Gelap</button>
+          </div>
+          <div class="menu-row"><span class="k">Ukuran tulisan</span><span class="v" id="reading-font-label">17px</span></div>
+          <div class="font-controls" role="group" aria-label="Ukuran tulisan bacaan">
+            <button type="button" class="btn btn-quiet" data-font-dec aria-label="Perkecil tulisan">A−</button>
+            <button type="button" class="btn btn-quiet" data-font-inc aria-label="Perbesar tulisan">A+</button>
+          </div>
+        </section>
+        <section class="menu-section">
+          <h3>Bantuan</h3>
+          <details>
+            <summary>Bagaimana cara belajarnya?</summary>
+            <p>Baca materi, buktikan pemahaman dengan Active Recall (skor minimal 95), lalu kerjakan latihan kode bila Belajar Kode aktif dan topiknya bukan kolaborasi AI.</p>
+          </details>
+          <details>
+            <summary>Apa beda fase Jago 3 Bulan dan Expert?</summary>
+            <p>Bab inti (Jago 3 Bulan) disusun agar kamu siap kerja dalam sekitar 3 bulan. Bab lanjutan (Expert Bertahun-tahun) adalah jalur penguasaan jangka panjang dan tetap perlu dituntaskan untuk menyelesaikan jalur.</p>
+          </details>
+          <details>
+            <summary>Kenapa topik berikutnya terkunci?</summary>
+            <p>Topik terbuka bertahap mengikuti urutan roadmap. Tuntaskan pemahaman dan latihan kode topik sebelumnya agar topik berikutnya terbuka.</p>
+          </details>
+        </section>
+        <section class="menu-section">
+          <button type="button" class="btn btn-quiet btn-block" id="menu-logout-btn">Keluar</button>
+        </section>
+      </aside>
+
+    <!-- ============================================================================
+         TOAST CONTAINER
+         ============================================================================ -->
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-label="Notifikasi"></div>
+
+    <!-- ============================================================================
+         SERVICE WORKER REGISTRATION
+         ============================================================================ -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
+  </div>
+</body>
+</html>
