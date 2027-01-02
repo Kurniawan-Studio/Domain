@@ -13,6 +13,32 @@ pub struct TopicDef {
     pub detail: &'static str,
     pub points: &'static [&'static str],
     pub brief: &'static str,
+    /// Systems thinking: mental model, first principles, causal relationships
+    pub systems_thinking: &'static str,
+    /// Explicit trade-offs: what you gain vs what you lose
+    pub trade_offs: &'static [&'static str],
+    /// Feynman technique: explain like I'm 5, then explain like I'm a senior engineer
+    pub feynman_question: &'static str,
+    /// Feynman answer guide: key concepts that must appear in a passing answer
+    pub feynman_key_concepts: &'static [&'static str],
+    /// Prerequisites: topic IDs that must be completed first
+    pub prerequisites: &'static [&'static str],
+    /// Whether this topic requires code practice (non-AI-collaboration topics)
+    pub code_required: bool,
+    /// Code exercise description (if code_required)
+    pub code_exercise: &'static str,
+    /// Code exercise hints
+    pub code_hints: &'static [&'static str],
+    /// Code exercise acceptance criteria
+    pub code_acceptance: &'static [&'static str],
+    /// Curated primary sources (title, URL) - max 3
+    pub primary_sources: &'static [(&'static str, &'static str)],
+    /// Estimated time to complete (minutes)
+    pub estimated_minutes: u16,
+    /// Difficulty: 1=beginner, 2=intermediate, 3=advanced
+    pub difficulty: u8,
+    /// Tags for filtering/search
+    pub tags: &'static [&'static str],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +47,14 @@ pub struct ChapterDef {
     pub number: u8,
     pub title: &'static str,
     pub subtitle: &'static str,
+    /// Phase: "core" (3-month job-ready) or "expert" (long-term mastery)
+    pub phase: &'static str,
+    /// Phase label for UI
+    pub phase_label: &'static str,
+    /// Chapter guide: why this chapter matters, mental model, connections
+    pub guide: &'static str,
+    /// Curated primary sources for the chapter (title, URL) - min 2
+    pub sources: &'static [(&'static str, &'static str)],
     pub topics: &'static [TopicDef],
 }
 
@@ -33,6 +67,16 @@ pub struct TrackDef {
     /// The remaining chapters are the long-term expert path.
     pub core_chapters: u8,
     pub chapters: &'static [ChapterDef],
+    /// Track icon (emoji or identifier)
+    pub icon: &'static str,
+    /// Track color theme
+    pub color: &'static str,
+    /// Total topics in this track
+    pub total_topics: u16,
+    /// Core topics count
+    pub core_topics: u16,
+    /// Expert topics count
+    pub expert_topics: u16,
 }
 
 const fn t(
@@ -48,6 +92,19 @@ const fn t(
         detail,
         points,
         brief,
+        systems_thinking: "",
+        trade_offs: &[],
+        feynman_question: "",
+        feynman_key_concepts: &[],
+        prerequisites: &[],
+        code_required: false,
+        code_exercise: "",
+        code_hints: &[],
+        code_acceptance: &[],
+        primary_sources: &[],
+        estimated_minutes: 30,
+        difficulty: 1,
+        tags: &[],
     }
 }
 
@@ -63,6 +120,10 @@ const fn ch(
         number,
         title,
         subtitle,
+        phase: "core",
+        phase_label: "Jago 3 Bulan",
+        guide: "",
+        sources: &[],
         topics,
     }
 }
@@ -72,6 +133,11 @@ pub const WEB_TRACK: TrackDef = TrackDef {
     title: "Web Developer Mastery",
     subtitle: "Roadmap Web: jago 3 bulan, lalu expert bertahun-tahun",
     core_chapters: 5,
+    icon: "🌐",
+    color: "#3b82f6",
+    total_topics: 42,
+    core_topics: 30,
+    expert_topics: 12,
     chapters: &[
         ch(
             "web-fundamental",
@@ -439,6 +505,11 @@ pub const FRONTEND_TRACK: TrackDef = TrackDef {
     title: "Frontend Developer Mastery",
     subtitle: "Roadmap Frontend: jago 3 bulan, lalu expert bertahun-tahun",
     core_chapters: 5,
+    icon: "🎨",
+    color: "#f97316",
+    total_topics: 40,
+    core_topics: 28,
+    expert_topics: 12,
     chapters: &[
         ch(
             "fe-core",
@@ -792,6 +863,11 @@ pub const BACKEND_TRACK: TrackDef = TrackDef {
     title: "Backend Developer Mastery",
     subtitle: "Roadmap Backend: fondasi → aplikasi → arsitektur → master",
     core_chapters: 10,
+    icon: "⚙️",
+    color: "#10b981",
+    total_topics: 76,
+    core_topics: 58,
+    expert_topics: 18,
     chapters: &[
         ch(
             "be-internet-networking",
@@ -1544,6 +1620,11 @@ pub const AI_TRACK: TrackDef = TrackDef {
     title: "AI Engineer Mastery",
     subtitle: "Roadmap AI Engineer: fondasi → generative AI → production → LLMOps",
     core_chapters: 7,
+    icon: "🤖",
+    color: "#8b5cf6",
+    total_topics: 60,
+    core_topics: 35,
+    expert_topics: 25,
     chapters: &[
         ch(
             "ai-programming-math",
