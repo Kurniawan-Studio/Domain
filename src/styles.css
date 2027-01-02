@@ -172,35 +172,6 @@ body {
   display: none;
 }
 
-.logo-mark {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-outer);
-  background: var(--green);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.logo-mark::before {
-  content: '';
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--on-accent);
-  border-radius: var(--radius-inner);
-  position: relative;
-}
-
-.logo-mark::after {
-  content: '';
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: var(--on-accent);
-  border-radius: var(--radius-line);
-}
-
 /* Header */
 .topbar {
   display: flex;
@@ -214,7 +185,6 @@ body {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
   color: var(--text);
   text-decoration: none;
 }
@@ -373,11 +343,7 @@ body.overlay-open {
   margin-bottom: 6px;
 }
 
-.menu-user-row .user-avatar {
-  width: 34px;
-  height: 34px;
-  font-size: 13px;
-}
+
 
 .menu-user-row .user-name {
   font-size: 12.5px;
@@ -1117,18 +1083,7 @@ fieldset.survey-group > legend {
   gap: 10px;
 }
 
-.user-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-round);
-  background: var(--green);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-accent);
-  font-weight: 700;
-  font-size: 16px;
-}
+
 
 .user-info {
   display: flex;
@@ -2295,8 +2250,7 @@ fieldset.survey-group > legend {
 }
 
 body.assessment-lock .topbar,
-body.assessment-lock .footer,
-body.assessment-lock .logo-bg {
+body.assessment-lock .footer {
   display: none !important;
 }
 

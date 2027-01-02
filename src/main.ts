@@ -1096,7 +1096,6 @@ async function logout(): Promise<void> {
     updateProgressDots(1);
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
-    $("#logo-bg").classList.remove("logo-bg--subtle");
   })();
   logoutInFlight = run;
   try {
@@ -1111,14 +1110,11 @@ function applyAuthUI(): void {
     const locked = !!assessmentState;
     $("#topbar").hidden = locked;
     $("#footer").hidden = locked;
-    $("#logo-bg").classList.toggle("logo-bg--subtle", !locked);
     $("#user-name").textContent = currentUser.name;
     $("#user-level").textContent = levelLabel(currentUser.level);
-    $("#user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
     $("#menu-user-name").textContent = currentUser.name;
     $("#menu-user-email").textContent = currentUser.email;
     $("#menu-user-level").textContent = levelLabel(currentUser.level);
-    $("#menu-user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
     const topicLabels = Array.isArray(currentUser.topics)
       ? currentUser.topics.map((id) => TOPICS.find((topic) => topic.id === id)?.label ?? id)
       : [];
@@ -1132,7 +1128,6 @@ function applyAuthUI(): void {
   } else {
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
-    $("#logo-bg").classList.remove("logo-bg--subtle");
     setSideMenuOpen(false, false);
     ensureStudySessionForCurrentUser();
   }
@@ -3644,7 +3639,6 @@ function setAssessmentLock(locked: boolean): void {
     closeOpenOverlays();
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
-    $("#logo-bg").classList.remove("logo-bg--subtle");
   } else {
     applyAuthUI();
   }
