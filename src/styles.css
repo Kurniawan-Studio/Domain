@@ -1537,3 +1537,351 @@ fieldset.survey-group > legend {
 .lesson-points li {
   margin-bottom: 5px;
 }
+
+/* ===== Roadmap flow: phases, guides, code practice, locked assessment ===== */
+.toggle-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toggle-card:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgb(23 138 78 / 20%);
+}
+
+.toggle-card input,
+.menu-toggle input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--green);
+  flex: 0 0 auto;
+}
+
+.toggle-card span,
+.menu-toggle span {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.toggle-card strong,
+.menu-toggle strong {
+  font-size: 14px;
+}
+
+.toggle-card small,
+.menu-toggle small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.menu-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  cursor: pointer;
+}
+
+.lesson-meta,
+#code-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 12px;
+}
+
+.chip.phase-core {
+  background: var(--green-soft);
+  color: var(--green-dark);
+  border-color: var(--green);
+}
+
+.chip.phase-expert {
+  background: #fff7e8;
+  color: #8a5a00;
+  border-color: #e7c780;
+}
+
+.flow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-step {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.flow-step.is-done {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-dark);
+}
+
+.flow-step.is-active {
+  border-color: var(--green);
+  color: var(--green-dark);
+  box-shadow: 0 0 0 2px rgb(23 138 78 / 14%);
+}
+
+.lesson-guide {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--green);
+  border-radius: 0 10px 10px 0;
+  background: var(--green-soft);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.lesson-sources {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lesson-sources ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.lesson-sources li {
+  margin-bottom: 4px;
+}
+
+.lesson-sources a {
+  color: var(--green-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.map-guide {
+  margin: 0 4px 6px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--green);
+  border-radius: 0 8px 8px 0;
+  background: var(--green-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.map-sources {
+  margin-top: 4px;
+  padding: 10px 4px 0;
+}
+
+.map-topic:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.map-topic:disabled:hover {
+  border-color: var(--border);
+  background: var(--bg-soft);
+  transform: none;
+}
+
+.code-hints {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  font-size: 13px;
+}
+
+.code-hints summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.code-hints ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.code-editor {
+  width: 100%;
+  margin: 6px 0 10px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: #0f1c14;
+  color: #e7f5ec;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.code-editor:focus {
+  outline: 3px solid rgb(23 138 78 / 28%);
+  border-color: var(--green);
+}
+
+.code-result {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-soft);
+}
+
+.assessment-panel {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.assessment-head {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.assessment-head h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.assessment-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  font-size: 14px;
+}
+
+.assessment-timer {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.assessment-timer.is-urgent {
+  background: rgb(180 35 47 / 12%);
+  color: var(--danger);
+}
+
+.assessment-questions {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 14px;
+}
+
+.assessment-question {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.assessment-question legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.assessment-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.assessment-option + .assessment-option {
+  margin-top: 6px;
+}
+
+.assessment-option:has(input:checked) {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.assessment-option input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--green);
+  flex: 0 0 auto;
+}
+
+body.assessment-lock .topbar,
+body.assessment-lock .footer,
+body.assessment-lock .logo-bg {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  .assessment-head h1 {
+    font-size: 22px;
+  }
+
+  .assessment-timer-row {
+    font-size: 13px;
+  }
+
+  .flow-steps {
+    gap: 5px;
+  }
+
+  .flow-step {
+    font-size: 11.5px;
+    padding: 4px 8px;
+  }
+}

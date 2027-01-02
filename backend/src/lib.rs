@@ -2,11 +2,13 @@ pub mod app;
 pub mod catalog;
 pub mod config;
 pub mod domain;
+pub mod exercises;
 pub mod learning;
 pub mod persistence;
+pub mod recall;
 pub mod security;
 
-use sqlx::{PgPool, pool::PoolOptions};
+use sqlx::pool::PoolOptions;
 
 #[derive(Clone)]
 pub struct AppState {

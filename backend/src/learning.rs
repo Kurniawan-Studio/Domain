@@ -1,5 +1,11 @@
-use crate::catalog::{ChapterDef, TRACKS, TrackDef};
-use crate::domain::{AttemptRecord, Concept, ConceptProgress, KnowledgeState, Quality};
+use crate::catalog::{
+    ChapterDef, TRACKS, TrackDef, chapter_guide, chapter_phase, chapter_sources,
+    is_ai_collaboration, phase_label,
+};
+use crate::domain::{
+    AttemptRecord, CodeProgress, Concept, ConceptProgress, KnowledgeState, Quality,
+};
+use crate::exercises::find_code_exercise;
 use crate::learning::spaced_repetition::Sm2Scheduler;
 use crate::persistence::PostgresRepo;
 use chrono::Utc;
@@ -12,658 +18,14 @@ pub mod grading;
 pub mod graph;
 pub mod spaced_repetition;
 
-/// A concept plus everything needed to grade an Active Recall attempt.
-/// Keywords stay server-side: they are the rubric, not shown to the learner.
-#[derive(Clone)]
-struct ConceptDef {
-    concept: Concept,
-    question: &'static str,
-    keywords: &'static [&'static str],
-}
-
-const CATALOG: &[ConceptDef] = &[
-    ConceptDef {
-        concept: Concept {
-            id: "internet-http",
-            title: "Cara Kerja Internet & HTTP",
-            objective: "Menjelaskan alur request-response, peran DNS, dan perbedaan HTTP vs HTTPS.",
-            prerequisites: &[],
-            track: "web",
-            topic: Some("web-fund-browser"),
-        },
-        question: "Jelaskan dengan kata-katamu sendiri bagaimana browser meminta halaman web ke server: apa peran DNS, apa itu request/response HTTP, dan mengapa HTTPS lebih aman?",
-        keywords: &[
-            "dns", "request", "response", "http", "https", "server", "browser",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "html-semantic",
-            title: "Struktur HTML Semantik",
-            objective: "Menyusun halaman dengan tag semantik (header, nav, main, footer) dan form yang aksesibel.",
-            prerequisites: &["internet-http"],
-            track: "web",
-            topic: Some("web-fund-html"),
-        },
-        question: "Mengapa memakai tag semantik seperti <main> dan <nav> lebih baik daripada hanya <div>? Sebutkan juga peran atribut alt dan label pada form.",
-        keywords: &[
-            "semantik",
-            "main",
-            "nav",
-            "div",
-            "alt",
-            "label",
-            "aksesibel",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "css-layout",
-            title: "CSS Layout & Responsive Design",
-            objective: "Mengatur layout dengan flexbox/grid dan membuat tampilan responsif untuk HP dan desktop.",
-            prerequisites: &["html-semantic"],
-            track: "web",
-            topic: Some("web-fund-css"),
-        },
-        question: "Apa perbedaan flexbox dan grid? Bagaimana media query membuat layout menyesuaikan ukuran layar?",
-        keywords: &[
-            "flexbox",
-            "grid",
-            "media query",
-            "responsif",
-            "layout",
-            "layar",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "js-dom",
-            title: "JavaScript & DOM",
-            objective: "Memilih elemen DOM, menangani event, dan mengubah halaman secara aman dari JavaScript.",
-            prerequisites: &["css-layout"],
-            track: "web",
-            topic: Some("web-fund-js"),
-        },
-        question: "Bagaimana cara JavaScript menanggapi klik pengguna? Jelaskan peran addEventListener dan mengapa textContent lebih aman daripada innerHTML untuk teks pengguna.",
-        keywords: &[
-            "dom",
-            "event",
-            "addeventlistener",
-            "klik",
-            "textcontent",
-            "innerhtml",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "js-async",
-            title: "Async JavaScript (Promise & fetch)",
-            objective: "Memahami Promise, async/await, dan cara mengambil data JSON dari API tanpa memblokir halaman.",
-            prerequisites: &["js-dom"],
-            track: "web",
-            topic: Some("web-fund-js"),
-        },
-        question: "Apa itu Promise? Bagaimana async/await dan fetch bekerja untuk mengambil JSON dari server, dan apa yang terjadi bila jaringan gagal?",
-        keywords: &["promise", "async", "await", "fetch", "json", "error"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "http-api",
-            title: "HTTP API & JSON",
-            objective: "Merancang endpoint REST sederhana: method, status code, dan struktur JSON yang konsisten.",
-            prerequisites: &["js-async"],
-            track: "web",
-            topic: Some("web-be-api"),
-        },
-        question: "Sebutkan fungsi GET, POST, PUT, dan DELETE, contoh status code sukses dan error, dan mengapa response API sebaiknya JSON yang konsisten?",
-        keywords: &["get", "post", "put", "delete", "status", "json", "rest"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "sql-basics",
-            title: "SQL Dasar & Model Data",
-            objective: "Menulis query SELECT/INSERT sederhana dan memahami tabel, relasi, dan kunci utama.",
-            prerequisites: &["http-api"],
-            track: "web",
-            topic: Some("web-db-sql"),
-        },
-        question: "Apa itu tabel dan primary key dalam database relasional? Tuliskan contoh query SELECT dengan WHERE dan jelaskan mengapa parameterized query mencegah SQL injection.",
-        keywords: &[
-            "tabel",
-            "primary key",
-            "select",
-            "where",
-            "relasi",
-            "parameterized",
-            "injection",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "git-ship",
-            title: "Git & Deployment Dasar",
-            objective: "Menggunakan Git untuk menyimpan perubahan dan memahami alur deploy dari push ke production.",
-            prerequisites: &["sql-basics"],
-            track: "web",
-            topic: Some("web-ops-cicd"),
-        },
-        question: "Jelaskan alur commit, push, dan deploy. Mengapa perubahan sebaiknya diuji dulu sebelum dirilis ke pengguna?",
-        keywords: &["git", "commit", "push", "deploy", "uji", "production"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-browser-core",
-            title: "Browser & Critical Rendering Path",
-            objective: "Menjelaskan bagaimana browser mengubah HTML/CSS menjadi halaman yang terlihat (DOM, CSSOM, render).",
-            prerequisites: &[],
-            track: "frontend",
-            topic: Some("fe-core-browser"),
-        },
-        question: "Jelaskan critical rendering path: bagaimana HTML dan CSS diproses browser menjadi DOM/CSSOM lalu tampil di layar? Mengapa CSS yang lambat bisa menunda tampilan?",
-        keywords: &["dom", "cssom", "render", "parse", "layout", "paint"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-html-seo",
-            title: "HTML Semantik & SEO untuk Frontend",
-            objective: "Menyusun struktur semantik dengan meta yang benar agar halaman terbaca mesin pencari dan pembaca layar.",
-            prerequisites: &["fe-browser-core"],
-            track: "frontend",
-            topic: Some("fe-core-html"),
-        },
-        question: "Mengapa struktur HTML semantik dan meta tag penting untuk SEO dan aksesibilitas? Beri contoh struktur halaman yang baik.",
-        keywords: &["semantik", "seo", "meta", "struktur", "aksesibilitas"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-css-anim",
-            title: "CSS Layout, Animasi & Responsif",
-            objective: "Mengatur layout modern dengan transisi dan animasi yang halus di semua ukuran layar.",
-            prerequisites: &["fe-html-seo"],
-            track: "frontend",
-            topic: Some("fe-core-css"),
-        },
-        question: "Apa perbedaan animasi keyframes dan transitions di CSS? Kapan memakai masing-masing dan bagaimana menjaga performa animasi?",
-        keywords: &[
-            "grid",
-            "flexbox",
-            "transisi",
-            "keyframes",
-            "animasi",
-            "responsif",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-js-eventloop",
-            title: "JavaScript Event Loop & Async",
-            objective: "Memahami event loop, Promise, dan closure yang menjadi fondasi JavaScript modern.",
-            prerequisites: &["fe-css-anim"],
-            track: "frontend",
-            topic: Some("fe-core-js"),
-        },
-        question: "Jelaskan cara kerja event loop: mengapa callback dan Promise asynchronous tidak memblokir halaman? Apa peran closure di dalamnya?",
-        keywords: &[
-            "event loop",
-            "promise",
-            "async",
-            "callback",
-            "closure",
-            "dom",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-ts-types",
-            title: "TypeScript: Generics & Type Safety",
-            objective: "Memakai generics dan utility types agar komponen dan fungsi aman secara tipe.",
-            prerequisites: &["fe-js-eventloop"],
-            track: "frontend",
-            topic: Some("fe-core-ts"),
-        },
-        question: "Apa itu generics di TypeScript dan mengapa penting? Beri contoh kapan utility types seperti Partial atau Record membuat kode lebih aman.",
-        keywords: &[
-            "generics",
-            "interface",
-            "type",
-            "utility",
-            "partial",
-            "aman",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-a11y-wcag",
-            title: "Aksesibilitas WCAG untuk Frontend",
-            objective: "Menerapkan standar WCAG, ARIA, dan navigasi keyboard pada antarmuka.",
-            prerequisites: &["fe-ts-types"],
-            track: "frontend",
-            topic: Some("fe-a11y-wcag"),
-        },
-        question: "Mengapa aksesibilitas penting di frontend? Jelaskan peran ARIA, fokus keyboard, dan standar WCAG dengan contoh nyata.",
-        keywords: &[
-            "wcag",
-            "aria",
-            "keyboard",
-            "fokus",
-            "screen reader",
-            "kontras",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "fe-perf-vitals",
-            title: "Core Web Vitals & Optimasi Performa",
-            objective: "Mengukur dan memperbaiki LCP, INP, dan CLS dengan lazy loading dan optimasi aset.",
-            prerequisites: &["fe-a11y-wcag"],
-            track: "frontend",
-            topic: Some("fe-perf-vitals"),
-        },
-        question: "Apa itu LCP, INP, dan CLS pada Core Web Vitals? Sebutkan cara praktis memperbaiki masing-masing metrik.",
-        keywords: &["lcp", "inp", "cls", "vitals", "lazy", "optimasi"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c01-internet",
-            title: "Cara Internet Bekerja & DNS",
-            objective: "Menjelaskan alur browser ke server, peran DNS, dan perbedaan TCP dan UDP.",
-            prerequisites: &[],
-            track: "backend",
-            topic: Some("be-internet-cara-kerja"),
-        },
-        question: "Jelaskan alur browser meminta halaman web: apa peran DNS, bagaimana TCP menjamin data sampai, dan kapan UDP dipilih?",
-        keywords: &[
-            "dns", "browser", "server", "tcp", "udp", "request", "response",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c02-terminal",
-            title: "Terminal & File System Linux",
-            objective: "Mengoperasikan terminal Linux sehari-hari termasuk permission dan SSH.",
-            prerequisites: &["be-c01-internet"],
-            track: "backend",
-            topic: Some("be-terminal-linux"),
-        },
-        question: "Sebutkan perintah terminal penting untuk navigasi dan mengelola file, bagaimana permission bekerja, dan untuk apa SSH dipakai?",
-        keywords: &["terminal", "linux", "file", "permission", "ssh", "perintah"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c03-git",
-            title: "Git & Kolaborasi Kode",
-            objective: "Memakai Git dan pull request untuk berkolaborasi dengan aman.",
-            prerequisites: &["be-c02-terminal"],
-            track: "backend",
-            topic: Some("be-git-basics"),
-        },
-        question: "Apa perbedaan branch dan merge? Mengapa pull request dan code review penting sebelum kode masuk ke main?",
-        keywords: &["git", "branch", "merge", "commit", "pull request", "review"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c04-languages",
-            title: "Memilih Bahasa Backend",
-            objective: "Membandingkan bahasa backend populer dan memilih sesuai kebutuhan proyek.",
-            prerequisites: &["be-c03-git"],
-            track: "backend",
-            topic: Some("be-lang-node"),
-        },
-        question: "Bandingkan Node.js, Python, Go, dan Rust sebagai backend: sebutkan keunggulan masing-masing dan kapan memilihnya.",
-        keywords: &["node", "python", "go", "rust", "backend", "bahasa"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c05-sql",
-            title: "PostgreSQL & SQL Lanjutan",
-            objective: "Menulis query efisien dengan index, transaksi ACID, dan migrasi yang aman.",
-            prerequisites: &["be-c04-languages"],
-            track: "backend",
-            topic: Some("be-sql-postgres"),
-        },
-        question: "Mengapa index mempercepat query? Jelaskan ACID dan bagaimana migrasi skema yang aman dilakukan tanpa downtime?",
-        keywords: &[
-            "index",
-            "acid",
-            "transaksi",
-            "migrasi",
-            "query",
-            "postgresql",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c06-nosql",
-            title: "NoSQL & Strategi Caching",
-            objective: "Memilih Redis atau MongoDB dan menerapkan strategi cache yang tepat.",
-            prerequisites: &["be-c05-sql"],
-            track: "backend",
-            topic: Some("be-nosql-redis"),
-        },
-        question: "Kapan Redis atau MongoDB lebih cocok daripada SQL? Jelaskan cache-aside dan kebijakan eviction.",
-        keywords: &["redis", "mongodb", "cache", "eviction", "nosql", "ttl"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c07-apis",
-            title: "Desain API Modern",
-            objective: "Merancang REST dan GraphQL, memakai webhook, dan menjaga kontrak API.",
-            prerequisites: &["be-c06-nosql"],
-            track: "backend",
-            topic: Some("be-api-rest"),
-        },
-        question: "Apa beda REST dan GraphQL? Bagaimana webhook bekerja dengan retry yang idempotent?",
-        keywords: &[
-            "rest",
-            "graphql",
-            "api",
-            "webhook",
-            "idempotent",
-            "protokol",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c08-security",
-            title: "Autentikasi & Keamanan Backend",
-            objective: "Menerapkan JWT, OAuth, hashing aman, dan pertahanan OWASP.",
-            prerequisites: &["be-c07-apis"],
-            track: "backend",
-            topic: Some("be-auth-jwt-session"),
-        },
-        question: "Jelaskan alur JWT dan refresh token, mengapa password di-hash dengan Argon2, dan sebutkan tiga risiko OWASP beserta pertahanannya.",
-        keywords: &["jwt", "oauth", "hashing", "argon2", "owasp", "keamanan"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c09-testing",
-            title: "Testing & Kualitas Kode",
-            objective: "Bedakan unit, integration, dan e2e test serta praktik TDD.",
-            prerequisites: &["be-c08-security"],
-            track: "backend",
-            topic: Some("be-test-unit"),
-        },
-        question: "Apa perbedaan unit test, integration test, dan e2e test? Bagaimana alur red-green-refactor pada TDD?",
-        keywords: &[
-            "unit test",
-            "integration",
-            "e2e",
-            "tdd",
-            "mocking",
-            "coverage",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c10-devops",
-            title: "Docker & CI/CD",
-            objective: "Mengemas aplikasi dengan Docker multi-stage dan pipeline CI/CD.",
-            prerequisites: &["be-c09-testing"],
-            track: "backend",
-            topic: Some("be-docker"),
-        },
-        question: "Mengapa multi-stage build membuat image lebih kecil? Apa isi pipeline CI/CD yang baik dari commit sampai deploy?",
-        keywords: &[
-            "docker",
-            "container",
-            "ci/cd",
-            "pipeline",
-            "image",
-            "deploy",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c11-architecture",
-            title: "System Design & Architecture",
-            objective: "Merancang arsitektur dengan load balancing, gateway, dan pola yang terbukti.",
-            prerequisites: &["be-c10-devops"],
-            track: "backend",
-            topic: Some("be-arch-monolith-micro"),
-        },
-        question: "Apa beda monolith dan microservices? Jelaskan peran load balancer, reverse proxy, dan api gateway.",
-        keywords: &[
-            "arsitektur",
-            "microservices",
-            "load balancing",
-            "gateway",
-            "proxy",
-            "desain",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c12-cloud",
-            title: "Cloud, Kubernetes & Serverless",
-            objective: "Menjalankan beban kerja di cloud dengan Kubernetes dan serverless secara tepat.",
-            prerequisites: &["be-c11-architecture"],
-            track: "backend",
-            topic: Some("be-cloud-providers"),
-        },
-        question: "Kapan memakai Kubernetes dan kapan serverless? Apa peran CDN dan infrastructure as code?",
-        keywords: &[
-            "cloud",
-            "kubernetes",
-            "serverless",
-            "cdn",
-            "terraform",
-            "infrastruktur",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "be-c13-observability",
-            title: "Observability & Scaling di Production",
-            objective: "Mengamati dan menskalakan sistem dengan metrik, tracing, dan replikasi.",
-            prerequisites: &["be-c12-cloud"],
-            track: "backend",
-            topic: Some("be-observability-logging"),
-        },
-        question: "Bedakan log, metrik, dan tracing. Kapan horizontal scaling dan sharding database diperlukan?",
-        keywords: &[
-            "observability",
-            "monitoring",
-            "tracing",
-            "scaling",
-            "sharding",
-            "replikasi",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c01-foundations",
-            title: "Fondasi Python & Matematika AI",
-            objective: "Menguasai Python modern plus linear algebra, kalkulus, dan probabilitas untuk AI.",
-            prerequisites: &[],
-            track: "ai-engineering",
-            topic: Some("ai-python"),
-        },
-        question: "Mengapa vektor dan matriks penting di AI? Jelaskan peran gradien dan teorema Bayes secara singkat.",
-        keywords: &[
-            "python",
-            "vektor",
-            "matriks",
-            "gradien",
-            "bayes",
-            "probabilitas",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c02-data",
-            title: "Data Engineering untuk AI",
-            objective: "Membersihkan data dan membangun pipeline ETL yang andal.",
-            prerequisites: &["ai-c01-foundations"],
-            track: "ai-engineering",
-            topic: Some("ai-pandas-polars"),
-        },
-        question: "Langkah apa saja dari data mentah menjadi dataset siap latih? Sebutkan peran cleaning, feature engineering, dan ETL.",
-        keywords: &["data", "etl", "cleaning", "fitur", "pipeline", "pandas"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c03-ml-dl",
-            title: "Machine Learning & Deep Learning",
-            objective: "Memahami supervised learning, neural network, dan arsitektur transformer.",
-            prerequisites: &["ai-c02-data"],
-            track: "ai-engineering",
-            topic: Some("ai-sklearn"),
-        },
-        question: "Apa beda regresi dan klasifikasi? Bagaimana neural network belajar lewat backpropagation dan apa itu transformer?",
-        keywords: &[
-            "machine learning",
-            "neural network",
-            "backpropagation",
-            "transformer",
-            "model",
-            "overfitting",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c04-llm",
-            title: "LLM & Prompt Engineering",
-            objective: "Bekerja efektif dengan LLM lewat prompting dan output terstruktur.",
-            prerequisites: &["ai-c03-ml-dl"],
-            track: "ai-engineering",
-            topic: Some("ai-prompt-engineering"),
-        },
-        question: "Apa itu token dan context window? Bagaimana few-shot dan function calling membantu model menghasilkan jawaban yang bisa dipakai?",
-        keywords: &[
-            "llm",
-            "prompt",
-            "token",
-            "few-shot",
-            "function calling",
-            "konteks",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c05-embeddings",
-            title: "Embeddings & Vector Database",
-            objective: "Memakai embedding dan similarity search untuk menemukan makna.",
-            prerequisites: &["ai-c04-llm"],
-            track: "ai-engineering",
-            topic: Some("ai-embedding-models"),
-        },
-        question: "Apa itu embedding? Bagaimana cosine similarity dan indeks HNSW menemukan dokumen relevan?",
-        keywords: &[
-            "embedding",
-            "vektor",
-            "similarity",
-            "cosine",
-            "hnsw",
-            "database",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c06-rag",
-            title: "RAG & Knowledge Retrieval",
-            objective: "Membangun RAG dengan hybrid search, reranking, dan sitasi.",
-            prerequisites: &["ai-c05-embeddings"],
-            track: "ai-engineering",
-            topic: Some("ai-rag-naive-advanced"),
-        },
-        question: "Mengapa RAG dasar sering gagal? Bagaimana hybrid search BM25 dan reranker memperbaikinya?",
-        keywords: &[
-            "rag",
-            "retrieval",
-            "hybrid search",
-            "bm25",
-            "reranking",
-            "grounding",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c07-agents",
-            title: "AI Agents & Orkestrasi",
-            objective: "Merancang agen dengan pola ReAct, tool use, dan MCP.",
-            prerequisites: &["ai-c06-rag"],
-            track: "ai-engineering",
-            topic: Some("ai-agent-frameworks"),
-        },
-        question: "Jelaskan loop ReAct dan peran memory jangka panjang pada agen. Apa itu Model Context Protocol?",
-        keywords: &["agen", "react", "tool", "memory", "mcp", "orkestrasi"],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c08-finetuning",
-            title: "Fine-Tuning & Optimasi Model",
-            objective: "Menyesuaikan model dengan LoRA dan mempercepat inferensi.",
-            prerequisites: &["ai-c07-agents"],
-            track: "ai-engineering",
-            topic: Some("ai-peft-lora"),
-        },
-        question: "Kapan fine-tuning dibanding prompting? Jelaskan LoRA, kuantisasi, dan pemilihan inference engine.",
-        keywords: &[
-            "fine-tuning",
-            "lora",
-            "kuantisasi",
-            "inference",
-            "alignment",
-            "model",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c09-ai-backend",
-            title: "AI Backend & APIs",
-            objective: "Menyajikan AI sebagai API dengan streaming, antrean, dan budget token.",
-            prerequisites: &["ai-c08-finetuning"],
-            track: "ai-engineering",
-            topic: Some("ai-backend-frameworks"),
-        },
-        question: "Bagaimana streaming token bekerja? Mengapa antrean async dan rate limiting penting untuk API LLM?",
-        keywords: &[
-            "api",
-            "streaming",
-            "sse",
-            "antrean",
-            "celery",
-            "rate limiting",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c10-safety",
-            title: "Evaluasi, Safety & Guardrails",
-            objective: "Mengukur kualitas LLM dan menangkal prompt injection.",
-            prerequisites: &["ai-c09-ai-backend"],
-            track: "ai-engineering",
-            topic: Some("ai-llm-judge"),
-        },
-        question: "Bagaimana LLM-as-judge dan deteksi halusinasi bekerja? Apa beda guardrail dan prompt injection?",
-        keywords: &[
-            "evaluasi",
-            "guardrail",
-            "halusinasi",
-            "prompt injection",
-            "keamanan",
-            "judge",
-        ],
-    },
-    ConceptDef {
-        concept: Concept {
-            id: "ai-c11-llmops",
-            title: "LLMOps & Skala Production",
-            objective: "Mengoperasikan AI dengan GPU cloud, tracing, dan monitoring drift.",
-            prerequisites: &["ai-c10-safety"],
-            track: "ai-engineering",
-            topic: Some("ai-containerization"),
-        },
-        question: "Apa itu LLMOps? Bagaimana tracing LLM, registry model, dan deteksi drift menjaga sistem AI di production?",
-        keywords: &["llmops", "gpu", "tracing", "drift", "monitoring", "deploy"],
-    },
-];
+use crate::recall::{CATALOG, ConceptDef};
 
 const PASS_SCORE: u32 = 95;
 const MASTERY_PASSES: u32 = 2;
 const MASTERY_MIN_BEST: u32 = 95;
 const MAX_ANSWER_CHARS: usize = 4000;
 const MAX_GOAL_CHARS: usize = 500;
+const MAX_CODE_CHARS: usize = 20_000;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -701,8 +63,12 @@ pub struct TrackSummary {
     pub title: &'static str,
     pub subtitle: &'static str,
     pub chapters: u32,
+    pub core_chapters: u32,
     pub topics: u32,
+    pub core_topics: u32,
+    pub expert_topics: u32,
     pub mastered_topics: u32,
+    pub completed_topics: u32,
     pub mastered_concepts: u32,
     pub ready: bool,
     pub selected: bool,
@@ -714,6 +80,10 @@ pub struct ChapterSummary {
     pub number: u8,
     pub title: &'static str,
     pub subtitle: &'static str,
+    pub phase: &'static str,
+    pub phase_label: &'static str,
+    pub guide: &'static str,
+    pub sources: &'static [(&'static str, &'static str)],
     pub ready: bool,
 }
 
@@ -724,9 +94,16 @@ pub struct TopicSummary {
     pub detail: &'static str,
     pub chapter_id: &'static str,
     pub chapter_number: u8,
+    pub phase: &'static str,
+    pub phase_label: &'static str,
     pub ready: bool,
     pub graded: bool,
+    pub completed: bool,
     pub state: KnowledgeState,
+    pub code_available: bool,
+    pub code_required: bool,
+    pub code_passed: bool,
+    pub code_best_score: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -742,6 +119,26 @@ pub struct AttemptOutcome {
     pub state: KnowledgeState,
     pub passes: u32,
     pub best_score: u32,
+    pub next: Option<Concept>,
+    pub topic_id: Option<String>,
+    pub code_required: bool,
+    pub code_passed: bool,
+    pub topic_completed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CodeAttemptOutcome {
+    pub topic_id: String,
+    pub score: u32,
+    pub passed: bool,
+    pub matched_elements: Vec<String>,
+    pub missing_elements: Vec<String>,
+    pub total_elements: u32,
+    pub attempts: u32,
+    pub passes: u32,
+    pub best_score: u32,
+    pub topic_completed: bool,
+    pub feedback: String,
     pub next: Option<Concept>,
 }
 
@@ -762,6 +159,8 @@ struct UserProgress {
     track: Option<String>,
     viewed_topics: std::collections::HashSet<String>,
     concepts: std::collections::HashMap<String, ConceptProgress>,
+    code_learning: bool,
+    code_progress: std::collections::HashMap<String, CodeProgress>,
 }
 
 #[derive(Clone)]
@@ -802,6 +201,14 @@ impl LearningEngine {
             .await?
             .into_iter()
             .collect();
+        let code_learning = self.repo.get_code_learning(user_id).await?;
+        let code_progress: std::collections::HashMap<String, CodeProgress> = self
+            .repo
+            .list_code_progress(user_id)
+            .await?
+            .into_iter()
+            .map(|row| (row.topic_id.clone(), row))
+            .collect();
 
         let mut concepts = std::collections::HashMap::new();
         for row in progress_rows {
@@ -836,6 +243,8 @@ impl LearningEngine {
             track,
             viewed_topics,
             concepts,
+            code_learning,
+            code_progress,
         })
     }
 
@@ -876,28 +285,29 @@ impl LearningEngine {
         }
     }
 
-    fn chapter_ready(user: &UserProgress, track: &TrackDef, chapter_idx: usize) -> Result<bool, EngineError> {
-        if chapter_idx == 0 {
-            return Ok(true);
+    fn code_exercise(
+        track_id: &str,
+        topic_id: &str,
+    ) -> Option<&'static crate::exercises::CodeExerciseDef> {
+        if is_ai_collaboration(track_id, topic_id) {
+            return None;
         }
-        for prev in track.chapters[..chapter_idx]
-            .iter()
-            .filter(|c| c.topics.iter().any(|t| Self::graded_topic(c, t).is_some()))
-        {
-            let last_topic = prev
-                .topics
-                .iter()
-                .rev()
-                .find(|t| Self::graded_topic(prev, t).is_some())
-                .ok_or_else(|| EngineError::Validation("chapter readiness logic error: filtered topic missing".into()))?;
-            let concept_id = Self::graded_topic(prev, last_topic)
-                .ok_or_else(|| EngineError::Validation("chapter readiness logic error: graded topic missing".into()))?;
-            let state = Self::progress_of(user, concept_id).state;
-            if !matches!(state, KnowledgeState::Tentative | KnowledgeState::Mastered) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        find_code_exercise(topic_id)
+    }
+
+    fn code_required(user: &UserProgress, track_id: &str, topic_id: &str) -> bool {
+        user.code_learning && Self::code_exercise(track_id, topic_id).is_some()
+    }
+
+    fn code_passed(user: &UserProgress, topic_id: &str) -> bool {
+        user.code_progress
+            .get(topic_id)
+            .map(|p| p.passed)
+            .unwrap_or(false)
+    }
+
+    fn code_ok(user: &UserProgress, track_id: &str, topic_id: &str) -> bool {
+        !Self::code_required(user, track_id, topic_id) || Self::code_passed(user, topic_id)
     }
 
     fn graded_topic(
@@ -912,6 +322,44 @@ impl LearningEngine {
             .map(|d| d.concept.id)
     }
 
+    /// A topic is completed when its Active Recall concept has been passed
+    /// (Tentative or Mastered) and, if code learning is enabled and the topic
+    /// is not an AI-collaboration lesson, its code exercise has also passed.
+    fn topic_complete(
+        user: &UserProgress,
+        track: &TrackDef,
+        chapter: &ChapterDef,
+        topic: &crate::catalog::TopicDef,
+    ) -> bool {
+        let recall_ok = Self::graded_topic(chapter, topic)
+            .map(|id| {
+                matches!(
+                    Self::progress_of(user, id).state,
+                    KnowledgeState::Tentative | KnowledgeState::Mastered
+                )
+            })
+            .unwrap_or(false);
+        recall_ok && Self::code_ok(user, track.id, topic.id)
+    }
+
+    fn chapter_ready(
+        user: &UserProgress,
+        track: &TrackDef,
+        chapter_idx: usize,
+    ) -> Result<bool, EngineError> {
+        if chapter_idx == 0 {
+            return Ok(true);
+        }
+        for prev in &track.chapters[..chapter_idx] {
+            if let Some(last_topic) = prev.topics.last()
+                && !Self::topic_complete(user, track, prev, last_topic)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     fn topic_ready(
         user: &UserProgress,
         track: &TrackDef,
@@ -921,22 +369,12 @@ impl LearningEngine {
         if !Self::chapter_ready(user, track, chapter_idx)? {
             return Ok(false);
         }
-        let chapter = &track.chapters[chapter_idx];
-        let topic = &chapter.topics[topic_idx];
-        if let Some(concept_id) = Self::graded_topic(chapter, topic) {
-            let def = Self::find(concept_id)?;
-            let progress = Self::progress_of(user, concept_id);
-            return Ok(progress.state != KnowledgeState::NotStarted || Self::is_ready(user, def));
+        if topic_idx == 0 {
+            return Ok(true);
         }
-        chapter.topics[..topic_idx]
-            .iter()
-            .filter_map(|t| Self::graded_topic(chapter, t))
-            .try_fold(true, |acc, cid| {
-                let def = Self::find(cid)?;
-                let ready = Self::is_ready(user, &def)
-                    || Self::progress_of(user, cid).state != KnowledgeState::NotStarted;
-                Ok(acc && ready)
-            })
+        let chapter = &track.chapters[chapter_idx];
+        let prev = &chapter.topics[topic_idx - 1];
+        Ok(Self::topic_complete(user, track, chapter, prev))
     }
 
     fn topic_state(user: &UserProgress, topic: &crate::catalog::TopicDef) -> KnowledgeState {
@@ -951,19 +389,88 @@ impl LearningEngine {
     }
 
     fn next_concept(user: &UserProgress) -> Option<Concept> {
-        let track = Self::active_track(user);
-        CATALOG
-            .iter()
-            .filter(|def| {
-                track
-                    .as_ref()
-                    .is_none_or(|t| def.concept.track == t.as_str())
-            })
-            .find(|def| {
-                Self::progress_of(user, def.concept.id).state != KnowledgeState::Mastered
-                    && Self::is_ready(user, def)
-            })
-            .map(|def| def.concept.clone())
+        let active = Self::active_track(user);
+        for track in TRACKS {
+            if active.as_deref().is_some_and(|t| t != track.id) {
+                continue;
+            }
+            for (ci, chapter) in track.chapters.iter().enumerate() {
+                for (ti, topic) in chapter.topics.iter().enumerate() {
+                    if Self::topic_complete(user, track, chapter, topic) {
+                        continue;
+                    }
+                    if !Self::topic_ready(user, track, ci, ti).unwrap_or(false) {
+                        continue;
+                    }
+                    let Some(concept_id) = Self::graded_topic(chapter, topic) else {
+                        continue;
+                    };
+                    if let Ok(def) = Self::find(concept_id)
+                        && (Self::progress_of(user, concept_id).state != KnowledgeState::NotStarted
+                            || Self::is_ready(user, def))
+                    {
+                        return Some(def.concept.clone());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn next_topic_step(user: &UserProgress) -> Option<serde_json::Value> {
+        let active = Self::active_track(user);
+        for track in TRACKS {
+            if active.as_deref().is_some_and(|t| t != track.id) {
+                continue;
+            }
+            for (ci, chapter) in track.chapters.iter().enumerate() {
+                for (ti, topic) in chapter.topics.iter().enumerate() {
+                    if Self::topic_complete(user, track, chapter, topic) {
+                        continue;
+                    }
+                    if !Self::topic_ready(user, track, ci, ti).unwrap_or(false) {
+                        continue;
+                    }
+                    let concept_id = Self::graded_topic(chapter, topic);
+                    let concept_passed = concept_id
+                        .map(|id| {
+                            matches!(
+                                Self::progress_of(user, id).state,
+                                KnowledgeState::Tentative | KnowledgeState::Mastered
+                            )
+                        })
+                        .unwrap_or(false);
+                    let viewed = user.viewed_topics.contains(topic.id);
+                    let code_required = Self::code_required(user, track.id, topic.id);
+                    let code_passed = Self::code_passed(user, topic.id);
+                    let action = if !viewed {
+                        "material"
+                    } else if !concept_passed {
+                        "recall"
+                    } else if code_required && !code_passed {
+                        "code"
+                    } else {
+                        "material"
+                    };
+                    let phase = chapter_phase(track, ci);
+                    return Some(serde_json::json!({
+                        "track_id": track.id,
+                        "topic_id": topic.id,
+                        "title": topic.title,
+                        "detail": topic.detail,
+                        "chapter_id": chapter.id,
+                        "chapter_number": chapter.number,
+                        "phase": phase,
+                        "phase_label": phase_label(phase),
+                        "concept_id": concept_id,
+                        "action": action,
+                        "code_required": code_required,
+                        "code_passed": code_passed,
+                    }));
+                }
+            }
+        }
+        None
     }
 
     pub async fn list_concepts(
@@ -979,43 +486,63 @@ impl LearningEngine {
             .collect())
     }
 
+    fn summarize_track(
+        user: &UserProgress,
+        track: &TrackDef,
+        selected: Option<&str>,
+    ) -> TrackSummary {
+        let mut topics = 0u32;
+        let mut core_topics = 0u32;
+        let mut completed_topics = 0u32;
+        let mut mastered_topics = 0u32;
+        for (ci, chapter) in track.chapters.iter().enumerate() {
+            let is_core = ci < track.core_chapters as usize;
+            for topic in chapter.topics {
+                topics += 1;
+                if is_core {
+                    core_topics += 1;
+                }
+                if Self::topic_complete(user, track, chapter, topic) {
+                    completed_topics += 1;
+                }
+                if Self::topic_state(user, topic) == KnowledgeState::Mastered {
+                    mastered_topics += 1;
+                }
+            }
+        }
+        let mastered_concepts = if selected == Some(track.id) {
+            CATALOG
+                .iter()
+                .filter(|d| d.concept.track == track.id)
+                .filter(|d| Self::progress_of(user, d.concept.id).state == KnowledgeState::Mastered)
+                .count() as u32
+        } else {
+            0
+        };
+        TrackSummary {
+            id: track.id,
+            title: track.title,
+            subtitle: track.subtitle,
+            chapters: track.chapters.len() as u32,
+            core_chapters: track.core_chapters as u32,
+            topics,
+            core_topics,
+            expert_topics: topics - core_topics,
+            mastered_topics,
+            completed_topics,
+            mastered_concepts,
+            ready: selected.is_none() || selected == Some(track.id),
+            selected: selected == Some(track.id),
+        }
+    }
+
     pub async fn list_tracks(&self, user_id: uuid::Uuid) -> Result<Vec<TrackSummary>, EngineError> {
         let user = self.load_user_progress(user_id).await?;
         let selected = Self::active_track(&user);
 
         Ok(TRACKS
             .iter()
-            .map(|track| {
-                let topics: u32 = track.chapters.iter().map(|c| c.topics.len() as u32).sum();
-                let mastered_topics = track
-                    .chapters
-                    .iter()
-                    .flat_map(|c| c.topics.iter())
-                    .filter(|t| Self::topic_state(&user, t) == KnowledgeState::Mastered)
-                    .count() as u32;
-                let mastered_concepts = if selected.as_deref() == Some(track.id) {
-                    CATALOG
-                        .iter()
-                        .filter(|d| d.concept.track == track.id)
-                        .filter(|d| {
-                            Self::progress_of(&user, d.concept.id).state == KnowledgeState::Mastered
-                        })
-                        .count() as u32
-                } else {
-                    0
-                };
-                TrackSummary {
-                    id: track.id,
-                    title: track.title,
-                    subtitle: track.subtitle,
-                    chapters: track.chapters.len() as u32,
-                    topics,
-                    mastered_topics,
-                    mastered_concepts,
-                    ready: selected.is_none() || selected.as_deref() == Some(track.id),
-                    selected: selected.as_deref() == Some(track.id),
-                }
-            })
+            .map(|track| Self::summarize_track(&user, track, selected.as_deref()))
             .collect())
     }
 
@@ -1034,48 +561,43 @@ impl LearningEngine {
 
         for (ci, chapter) in track.chapters.iter().enumerate() {
             let ready = Self::chapter_ready(&user, track, ci)?;
+            let phase = chapter_phase(track, ci);
             chapters.push(ChapterSummary {
                 id: chapter.id,
                 number: chapter.number,
                 title: chapter.title,
                 subtitle: chapter.subtitle,
+                phase,
+                phase_label: phase_label(phase),
+                guide: chapter_guide(chapter.id),
+                sources: chapter_sources(chapter.id),
                 ready,
             });
             for (ti, topic) in chapter.topics.iter().enumerate() {
+                let code_progress = user.code_progress.get(topic.id);
                 topics.push(TopicSummary {
                     id: topic.id,
                     title: topic.title,
                     detail: topic.detail,
                     chapter_id: chapter.id,
                     chapter_number: chapter.number,
+                    phase,
+                    phase_label: phase_label(phase),
                     ready: Self::topic_ready(&user, track, ci, ti)?,
                     graded: Self::graded_topic(chapter, topic).is_some(),
+                    completed: Self::topic_complete(&user, track, chapter, topic),
                     state: Self::topic_state(&user, topic),
+                    code_available: Self::code_exercise(track.id, topic.id).is_some(),
+                    code_required: Self::code_required(&user, track.id, topic.id),
+                    code_passed: code_progress.map(|p| p.passed).unwrap_or(false),
+                    code_best_score: code_progress
+                        .map(|p| p.best_score.max(0) as u32)
+                        .unwrap_or(0),
                 });
             }
         }
 
-        let mastered_topics = topics
-            .iter()
-            .filter(|t| t.state == KnowledgeState::Mastered)
-            .count() as u32;
-        let mastered_concepts = CATALOG
-            .iter()
-            .filter(|d| d.concept.track == track.id)
-            .filter(|d| Self::progress_of(&user, d.concept.id).state == KnowledgeState::Mastered)
-            .count() as u32;
-
-        let summary = TrackSummary {
-            id: track.id,
-            title: track.title,
-            subtitle: track.subtitle,
-            chapters: track.chapters.len() as u32,
-            topics: topics.len() as u32,
-            mastered_topics,
-            mastered_concepts,
-            ready: selected.is_none() || selected.as_deref() == Some(track.id),
-            selected: selected.as_deref() == Some(track.id),
-        };
+        let summary = Self::summarize_track(&user, track, selected.as_deref());
 
         Ok(TrackDetail {
             track: summary,
@@ -1121,8 +643,25 @@ impl LearningEngine {
             .find(|d| d.concept.topic == Some(topic.id))
             .map(|d| Self::detail(&user, d));
 
+        let phase = chapter_phase(track, ci);
+        let exercise = Self::code_exercise(track.id, topic.id);
+        let code_progress = user.code_progress.get(topic.id);
+        let code_exercise = exercise.map(|ex| {
+            serde_json::json!({
+                "topic_id": ex.topic_id,
+                "language": ex.language,
+                "title": ex.title,
+                "prompt": ex.prompt,
+                "starter": ex.starter,
+                "hints": ex.hints,
+                "required_elements": ex.keywords,
+                "min_length": ex.min_length,
+            })
+        });
+
         Ok(serde_json::json!({
             "id": topic.id,
+            "track_id": track.id,
             "title": topic.title,
             "detail": topic.detail,
             "brief": topic.brief,
@@ -1130,9 +669,20 @@ impl LearningEngine {
             "chapter_id": chapter.id,
             "chapter_number": chapter.number,
             "chapter_title": chapter.title,
+            "phase": phase,
+            "phase_label": phase_label(phase),
+            "chapter_guide": chapter_guide(chapter.id),
+            "sources": chapter_sources(chapter.id),
             "state": Self::topic_state(&user, topic),
+            "completed": Self::topic_complete(&user, track, chapter, topic),
             "material_viewed": true,
             "concept": concept,
+            "code_learning": user.code_learning,
+            "code_required": Self::code_required(&user, track.id, topic.id),
+            "code_available": exercise.is_some(),
+            "code_passed": code_progress.map(|p| p.passed).unwrap_or(false),
+            "code_best_score": code_progress.map(|p| p.best_score.max(0) as u32).unwrap_or(0),
+            "code_exercise": code_exercise,
         }))
     }
 
@@ -1144,18 +694,8 @@ impl LearningEngine {
         let track = crate::catalog::find_track(track_id)
             .ok_or_else(|| EngineError::NotFound(format!("track '{track_id}' not found")))?;
         self.repo.upsert_track(user_id, track_id).await?;
-
-        Ok(TrackSummary {
-            id: track.id,
-            title: track.title,
-            subtitle: track.subtitle,
-            chapters: track.chapters.len() as u32,
-            topics: track.chapters.iter().map(|c| c.topics.len() as u32).sum(),
-            mastered_topics: 0,
-            mastered_concepts: 0,
-            ready: true,
-            selected: true,
-        })
+        let user = self.load_user_progress(user_id).await?;
+        Ok(Self::summarize_track(&user, track, Some(track_id)))
     }
 
     /// Cancel the active track selection. Progress (concept states,
@@ -1313,6 +853,9 @@ impl LearningEngine {
         };
         entry.last_reviewed = Some(now);
 
+        let entry_state = entry.state;
+        let entry_passes = entry.passes;
+        let entry_best_score = entry.best_score;
         self.repo
             .upsert_concept_progress(user_id, &entry.clone())
             .await?;
@@ -1328,12 +871,150 @@ impl LearningEngine {
         };
         self.repo.create_attempt(&record).await?;
 
+        let mut topic_id_out: Option<String> = None;
+        let mut code_required = false;
+        let mut code_passed = false;
+        let mut topic_completed = true;
+        let mut next = None;
+        if let Some(topic_id) = def.concept.topic
+            && let Some((track, chapter, topic)) = crate::catalog::find_topic(topic_id)
+        {
+            topic_id_out = Some(topic_id.to_string());
+            code_required = Self::code_required(&user, track.id, topic_id);
+            code_passed = Self::code_passed(&user, topic_id);
+            topic_completed = Self::topic_complete(&user, track, chapter, topic);
+        }
+        if topic_completed {
+            next = Self::next_concept(&user);
+        }
+
         Ok(AttemptOutcome {
-            state: entry.state,
-            passes: entry.passes,
-            best_score: entry.best_score,
-            next: Self::next_concept(&user),
+            state: entry_state,
+            passes: entry_passes,
+            best_score: entry_best_score,
+            next,
+            topic_id: topic_id_out,
+            code_required,
+            code_passed,
+            topic_completed,
             record,
+        })
+    }
+
+    fn grade_code(
+        exercise: &'static crate::exercises::CodeExerciseDef,
+        code: &str,
+    ) -> (u32, bool, Vec<String>, Vec<String>) {
+        let trimmed = code.trim();
+        let haystack = trimmed.to_lowercase();
+        let total = exercise.keywords.len() as u32;
+        let mut matched = Vec::new();
+        let mut missing = Vec::new();
+        for keyword in exercise.keywords {
+            if haystack.contains(&keyword.to_lowercase()) {
+                matched.push((*keyword).to_string());
+            } else {
+                missing.push((*keyword).to_string());
+            }
+        }
+        let mut score = (matched.len() as u32 * 100).checked_div(total).unwrap_or(0);
+        if trimmed.chars().count() < exercise.min_length {
+            score = score.min(50);
+        }
+        let passed = score >= PASS_SCORE && trimmed.chars().count() >= exercise.min_length;
+        (score, passed, matched, missing)
+    }
+
+    /// Grade a code practice submission, persist the attempt, and return the
+    /// updated topic progress. Code practice is only required when the learner
+    /// has enabled code learning and the topic is not AI-collaboration.
+    pub async fn submit_code_attempt(
+        &self,
+        user_id: uuid::Uuid,
+        track_id: &str,
+        topic_id: &str,
+        code: &str,
+    ) -> Result<CodeAttemptOutcome, EngineError> {
+        let (track, chapter, topic) = crate::catalog::find_topic(topic_id)
+            .filter(|(t, _, _)| t.id == track_id)
+            .ok_or_else(|| EngineError::NotFound(format!("topic '{topic_id}' not found")))?;
+        let code = code.trim();
+        if code.is_empty() {
+            return Err(EngineError::Validation("Kode tidak boleh kosong".into()));
+        }
+        if code.chars().count() > MAX_CODE_CHARS {
+            return Err(EngineError::Validation(format!(
+                "Kode maksimal {MAX_CODE_CHARS} karakter"
+            )));
+        }
+        let mut user = self.load_user_progress(user_id).await?;
+        if !user.viewed_topics.contains(topic.id) {
+            return Err(EngineError::Validation(
+                "Baca materinya dulu sebelum mengerjakan latihan kode.".into(),
+            ));
+        }
+        if !user.code_learning {
+            return Err(EngineError::Validation(
+                "Latihan kode sedang dinonaktifkan di pengaturan akunmu.".into(),
+            ));
+        }
+        let exercise = Self::code_exercise(track.id, topic.id).ok_or_else(|| {
+            EngineError::Validation(
+                "Topik ini fokus bekerja bersama AI; latihan kode tidak tersedia.".into(),
+            )
+        })?;
+
+        let (score, passed, matched, missing) = Self::grade_code(exercise, code);
+        let progress = self
+            .repo
+            .record_code_attempt(
+                user_id,
+                topic.id,
+                exercise.language,
+                code,
+                score,
+                passed,
+                &missing,
+            )
+            .await?;
+        user.code_progress
+            .insert(topic.id.to_string(), progress.clone());
+
+        let topic_completed = Self::topic_complete(&user, track, chapter, topic);
+        let next = if topic_completed {
+            Self::next_concept(&user)
+        } else {
+            None
+        };
+        let feedback = if passed {
+            "Latihan kode lolos. Elemen wajib sudah lengkap dan kode cukup panjang.".to_string()
+        } else if code.chars().count() < exercise.min_length {
+            format!(
+                "Kode belum cukup panjang (minimal {} karakter) dan/atau elemen wajib belum lengkap: {}.",
+                exercise.min_length,
+                missing.join(", ")
+            )
+        } else {
+            format!(
+                "Elemen wajib yang belum muncul: {}. Lengkapi lalu coba lagi (skor minimal {}).",
+                missing.join(", "),
+                PASS_SCORE
+            )
+        };
+
+        Ok(CodeAttemptOutcome {
+            topic_id: topic.id.to_string(),
+            score,
+            passed,
+            matched_elements: matched,
+            missing_elements: missing,
+            total_elements: exercise.keywords.len() as u32,
+            attempts: progress.attempts.max(0) as u32,
+            passes: progress.passes.max(0) as u32,
+            best_score: progress.best_score.max(0) as u32,
+            topic_completed,
+            feedback,
+            next,
         })
     }
 
@@ -1357,6 +1038,34 @@ impl LearningEngine {
             .count();
         let attempts = self.repo.count_attempts(user_id).await?;
 
+        let mut total_topics = 0u32;
+        let mut completed_topics = 0u32;
+        let mut core_topics = 0u32;
+        let mut core_completed = 0u32;
+        let mut expert_completed = 0u32;
+        for track in TRACKS {
+            if active.as_deref().is_some_and(|t| t != track.id) {
+                continue;
+            }
+            for (ci, chapter) in track.chapters.iter().enumerate() {
+                let is_core = ci < track.core_chapters as usize;
+                for topic in chapter.topics {
+                    total_topics += 1;
+                    if is_core {
+                        core_topics += 1;
+                    }
+                    if Self::topic_complete(&user, track, chapter, topic) {
+                        completed_topics += 1;
+                        if is_core {
+                            core_completed += 1;
+                        } else {
+                            expert_completed += 1;
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(serde_json::json!({
             "user_id": user_id.to_string(),
             "goal": user.goal,
@@ -1364,7 +1073,15 @@ impl LearningEngine {
             "total_concepts": scoped.len(),
             "mastered": mastered,
             "attempts": attempts,
+            "total_topics": total_topics,
+            "completed_topics": completed_topics,
+            "core_topics": core_topics,
+            "core_completed": core_completed,
+            "expert_completed": expert_completed,
+            "job_ready": core_topics > 0 && core_completed == core_topics,
+            "code_learning": user.code_learning,
             "next": Self::next_concept(&user),
+            "next_topic": Self::next_topic_step(&user),
         }))
     }
 
@@ -1596,6 +1313,107 @@ mod tests {
         assert_eq!(second, KnowledgeState::Mastered);
         let lapsed = LearningEngine::next_state(second, 2, 96, false);
         assert_eq!(lapsed, KnowledgeState::NeedsReview);
+    }
+
+    #[test]
+    fn every_roadmap_topic_has_active_recall_concept() {
+        let mut count = 0usize;
+        for track in TRACKS {
+            for chapter in track.chapters {
+                for topic in chapter.topics {
+                    count += 1;
+                    assert!(
+                        LearningEngine::graded_topic(chapter, topic).is_some(),
+                        "topic {} has no Active Recall concept",
+                        topic.id
+                    );
+                }
+            }
+        }
+        assert_eq!(count, 218);
+        assert!(CATALOG.len() >= 218);
+    }
+
+    #[test]
+    fn code_grading_requires_all_elements_and_minimum_length() {
+        let exercise = crate::exercises::find_code_exercise("be-docker").expect("exercise exists");
+        let complete = format!(
+            "{}
+{}",
+            exercise.keywords.join("\n"),
+            "x".repeat(exercise.min_length + 10)
+        );
+        let (score, passed, matched, missing) = LearningEngine::grade_code(exercise, &complete);
+        assert!(passed, "complete code should pass, score={score}");
+        assert_eq!(score, 100);
+        assert!(missing.is_empty());
+        assert_eq!(matched.len(), exercise.keywords.len());
+
+        let partial = exercise.keywords[0].to_string();
+        let (score, passed, _, _) = LearningEngine::grade_code(exercise, &partial);
+        assert!(!passed);
+        assert!(score < PASS_SCORE);
+
+        let short = exercise.keywords.join(" ");
+        let (_, passed, _, _) = LearningEngine::grade_code(exercise, &short);
+        assert!(!passed, "short code must fail even with keywords");
+    }
+
+    #[test]
+    fn ai_collaboration_topics_have_no_code_practice() {
+        for track in TRACKS {
+            for chapter in track.chapters {
+                for topic in chapter.topics {
+                    let exercise = LearningEngine::code_exercise(track.id, topic.id);
+                    let ai = crate::catalog::is_ai_collaboration(track.id, topic.id);
+                    assert_eq!(
+                        exercise.is_none(),
+                        ai,
+                        "code practice exclusion mismatch for {}",
+                        topic.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn code_progress_is_required_only_when_code_learning_is_on() {
+        let track = &TRACKS[2];
+        let chapter = &track.chapters[0];
+        let topic = &chapter.topics[0];
+        let concept_id = LearningEngine::graded_topic(chapter, topic).unwrap();
+        let mut user = UserProgress {
+            code_learning: true,
+            ..Default::default()
+        };
+        user.concepts.insert(
+            concept_id.to_string(),
+            ConceptProgress {
+                concept_id: concept_id.to_string(),
+                state: KnowledgeState::Tentative,
+                ..Default::default()
+            },
+        );
+        assert!(!LearningEngine::topic_complete(
+            &user, track, chapter, topic
+        ));
+
+        user.code_progress.insert(
+            topic.id.to_string(),
+            CodeProgress {
+                topic_id: topic.id.to_string(),
+                attempts: 1,
+                passes: 1,
+                best_score: 100,
+                passed: true,
+            },
+        );
+        assert!(LearningEngine::topic_complete(&user, track, chapter, topic));
+
+        user.code_progress.clear();
+        user.code_learning = false;
+        assert!(LearningEngine::topic_complete(&user, track, chapter, topic));
     }
 
     #[test]

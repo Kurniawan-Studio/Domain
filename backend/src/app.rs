@@ -2,23 +2,19 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    middleware,
     routing::{get, post},
-};
-use tower_http::{
-    limit::RequestBodyLimitLayer,
-    timeout::TimeoutLayer,
 };
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
+use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use uuid::Uuid;
 
 use crate::{
     AppState,
     learning::{EngineError, GoalRequest},
-    security::{self, RateLimiter, MAX_BODY_BYTES, REQUEST_TIMEOUT, security_headers},
+    security::{self, MAX_BODY_BYTES, REQUEST_TIMEOUT, RateLimiter, security_headers},
 };
 
 type HmacSha256 = Hmac<Sha256>;
@@ -33,6 +29,10 @@ fn routes(state: AppState) -> Router {
         .route("/api/v1/tracks", get(list_tracks))
         .route("/api/v1/tracks/{track}", get(get_track))
         .route("/api/v1/tracks/{track}/topics/{topic}", get(get_topic))
+        .route(
+            "/api/v1/tracks/{track}/topics/{topic}/code-attempts",
+            post(submit_code_attempt),
+        )
         .route("/api/v1/concepts", get(list_concepts))
         .route("/api/v1/concepts/{id}", get(get_concept))
         .route("/api/v1/concepts/{id}/introduce", post(introduce))
@@ -58,6 +58,10 @@ pub fn learning_router(state: AppState) -> Router {
             .route("/api/v1/tracks", get(list_tracks))
             .route("/api/v1/tracks/{track}", get(get_track))
             .route("/api/v1/tracks/{track}/topics/{topic}", get(get_topic))
+            .route(
+                "/api/v1/tracks/{track}/topics/{topic}/code-attempts",
+                post(submit_code_attempt),
+            )
             .route("/api/v1/concepts", get(list_concepts))
             .route("/api/v1/concepts/{id}", get(get_concept))
             .route("/api/v1/concepts/{id}/introduce", post(introduce))
@@ -275,6 +279,32 @@ async fn get_topic(
     let uid = user_id(&headers, &query)?;
     match state.engine.get_topic(uid, &track, &topic).await {
         Ok(detail) => Ok(Json(detail)),
+        Err(e) => Err(engine_error(e)),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CodeAttemptRequest {
+    code: String,
+}
+
+async fn submit_code_attempt(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((track, topic)): Path<(String, String)>,
+    Query(query): Query<UserQuery>,
+    body: Result<Json<CodeAttemptRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let uid = user_id(&headers, &query)?;
+    let body = json_body(body)?;
+    match state
+        .engine
+        .submit_code_attempt(uid, &track, &topic, &body.code)
+        .await
+    {
+        Ok(outcome) => Ok(Json(
+            serde_json::to_value(outcome).unwrap_or(serde_json::Value::Null),
+        )),
         Err(e) => Err(engine_error(e)),
     }
 }

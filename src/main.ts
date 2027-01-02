@@ -31,6 +31,10 @@ interface AttemptOutcome {
   passes: number;
   best_score: number;
   next: Concept | null;
+  topic_id: string | null;
+  code_required: boolean;
+  code_passed: boolean;
+  topic_completed: boolean;
 }
 
 interface TrackSummary {
@@ -38,8 +42,12 @@ interface TrackSummary {
   title: string;
   subtitle: string;
   chapters: number;
+  core_chapters: number;
   topics: number;
+  core_topics: number;
+  expert_topics: number;
   mastered_topics: number;
+  completed_topics: number;
   mastered_concepts: number;
   ready: boolean;
   selected: boolean;
@@ -50,6 +58,10 @@ interface ChapterSummary {
   number: number;
   title: string;
   subtitle: string;
+  phase: string;
+  phase_label: string;
+  guide: string;
+  sources: [string, string][];
   ready: boolean;
 }
 
@@ -59,9 +71,16 @@ interface TopicSummary {
   detail: string;
   chapter_id: string;
   chapter_number: number;
+  phase: string;
+  phase_label: string;
   ready: boolean;
   graded: boolean;
+  completed: boolean;
   state: string;
+  code_available: boolean;
+  code_required: boolean;
+  code_passed: boolean;
+  code_best_score: number;
 }
 
 interface TrackDetail {
@@ -70,8 +89,20 @@ interface TrackDetail {
   topics: TopicSummary[];
 }
 
+interface CodeExercise {
+  topic_id: string;
+  language: string;
+  title: string;
+  prompt: string;
+  starter: string;
+  hints: string[];
+  required_elements: string[];
+  min_length: number;
+}
+
 interface TopicDetail {
   id: string;
+  track_id: string;
   title: string;
   detail: string;
   brief: string;
@@ -79,8 +110,105 @@ interface TopicDetail {
   chapter_id: string;
   chapter_number: number;
   chapter_title: string;
+  phase: string;
+  phase_label: string;
+  chapter_guide: string;
+  sources: [string, string][];
   state: string;
+  completed: boolean;
+  material_viewed: boolean;
   concept: ConceptDetail | null;
+  code_learning: boolean;
+  code_required: boolean;
+  code_available: boolean;
+  code_passed: boolean;
+  code_best_score: number;
+  code_exercise: CodeExercise | null;
+}
+
+interface CodeAttemptOutcome {
+  topic_id: string;
+  score: number;
+  passed: boolean;
+  matched_elements: string[];
+  missing_elements: string[];
+  total_elements: number;
+  attempts: number;
+  passes: number;
+  best_score: number;
+  topic_completed: boolean;
+  feedback: string;
+  next: Concept | null;
+}
+
+interface NextTopicStep {
+  track_id: string;
+  topic_id: string;
+  title: string;
+  detail: string;
+  chapter_id: string;
+  chapter_number: number;
+  phase: string;
+  phase_label: string;
+  concept_id: string | null;
+  action: "material" | "recall" | "code";
+  code_required: boolean;
+  code_passed: boolean;
+}
+
+interface ProgressSummary {
+  mastered: number;
+  attempts: number;
+  next?: Concept | null;
+  next_topic?: NextTopicStep | null;
+  total_topics?: number;
+  completed_topics?: number;
+  core_topics?: number;
+  core_completed?: number;
+  expert_completed?: number;
+  job_ready?: boolean;
+  code_learning?: boolean;
+}
+
+interface AssessmentQuestion {
+  id: string;
+  category: string;
+  prompt: string;
+  options: string[];
+}
+
+interface AssessmentSession {
+  id: string;
+  target_level: string;
+  started_at: string;
+  ends_at: string;
+  questions: AssessmentQuestion[];
+}
+
+interface AssessmentAnswers {
+  [questionId: string]: number;
+}
+
+interface AssessmentState extends AssessmentSession {
+  answers: AssessmentAnswers;
+  submitting: boolean;
+}
+
+interface AssessmentResult {
+  score: number;
+  correct: number;
+  total: number;
+  target_level: string;
+  target_score: number;
+  passed: boolean;
+  assigned_level: string;
+  expired: boolean;
+}
+
+interface AssessmentCompleteResponse {
+  result: AssessmentResult;
+  user: AuthUser;
+  access_token: string;
 }
 
 interface AuthUser {
@@ -89,6 +217,7 @@ interface AuthUser {
   email: string;
   level: string;
   topics: string[];
+  code_learning: boolean;
 }
 
 interface AuthResponse {
@@ -212,18 +341,47 @@ const TOPICS = [
 ];
 
 const LEVELS = [
-  { id: "beginner", label: "Pemula — baru mulai dari nol", desc: "Belum pernah coding sama sekali" },
-  { id: "basic", label: "Dasar — sudah tahu HTML/CSS", desc: "Bisa bikin halaman statis simple" },
-  { id: "intermediate", label: "Menengah — pernah buat proyek kecil", desc: "Paham JS, pernah pakai framework" },
-  { id: "advanced", label: "Lanjutan — siap materi lanjutan", desc: "Siap system design, arsitektur" },
+  { id: "beginner", label: "Pemula", desc: "Belum pernah coding — mulai dari nol tanpa asesmen." },
+  { id: "basic", label: "Dasar", desc: "Paham logika & konsep dasar — wajib asesmen 10 menit." },
+  { id: "intermediate", label: "Menengah", desc: "Terbiasa memecahkan masalah — wajib asesmen 10 menit." },
+  { id: "advanced", label: "Lanjutan", desc: "Penalaran kuat & cepat — wajib asesmen 10 menit." },
 ];
+
+const LEVEL_RANK: Record<string, number> = {
+  beginner: 0,
+  basic: 1,
+  intermediate: 2,
+  advanced: 3,
+};
+
+const LEVEL_LABEL: Record<string, string> = {
+  beginner: "Pemula",
+  basic: "Dasar",
+  intermediate: "Menengah",
+  advanced: "Lanjutan",
+};
+
+function levelRank(level: string | null | undefined): number {
+  return LEVEL_RANK[level ?? "beginner"] ?? 0;
+}
+
+function levelLabel(level: string | null | undefined): string {
+  return LEVEL_LABEL[level ?? "beginner"] ?? (level || "—");
+}
 
 // ===== State =====
 let selectedTopics: string[] = [];
 let selectedLevel: string | null = null;
+let selectedCodeLearning = true;
+let selectedLevelChange: string | null = null;
 let activeConcept: ConceptDetail | null = null;
+let activeTopicDetail: TopicDetail | null = null;
+let activeCodeTopic: TopicDetail | null = null;
 let activeTrackId: string | null = null;
 let lessonTopicId: string | null = null;
+let lastNextAction: (() => void) | null = null;
+let assessmentState: AssessmentState | null = null;
+let assessmentInterval: number | null = null;
 let currentUser: AuthResponse["user"] | null = null;
 let menuSelectedTrackId: string | null = null;
 let lastDueCount = 0;
@@ -395,8 +553,11 @@ async function loadSession(): Promise<boolean> {
       currentUser = JSON.parse(userStr);
       accessToken = at;
       refreshToken = rt;
-      // Verify token still works
-      await api("/auth/me");
+      // Verify token still works and refresh the cached profile so level /
+      // code-learning changes from another device are not stale.
+      const me = await api<AuthUser>("/auth/me");
+      currentUser = me;
+      localStorage.setItem("domain_user", JSON.stringify(currentUser));
       applyAuthUI();
       return true;
     } catch {
@@ -432,11 +593,20 @@ function clearAuth(): void {
   selectedLevel = null;
 }
 
+function clearAssessmentClientState(): void {
+  clearAssessmentTimer();
+  assessmentState = null;
+  selectedLevelChange = null;
+  setAssessmentLock(false);
+  document.body.classList.remove("assessment-lock");
+}
+
 async function logout(): Promise<void> {
   if (logoutInFlight) return logoutInFlight;
   const run = (async (): Promise<void> => {
     const epoch = ++authEpoch;
     refreshInFlight = null;
+    clearAssessmentClientState();
     const tokenToRevoke = refreshToken;
     try {
       await api("/auth/logout", {
@@ -473,20 +643,23 @@ async function logout(): Promise<void> {
 
 function applyAuthUI(): void {
   if (currentUser) {
-    $("#topbar").hidden = false;
-    $("#footer").hidden = false;
-    $("#logo-bg").classList.add("logo-bg--subtle");
+    const locked = !!assessmentState;
+    $("#topbar").hidden = locked;
+    $("#footer").hidden = locked;
+    $("#logo-bg").classList.toggle("logo-bg--subtle", !locked);
     $("#user-name").textContent = currentUser.name;
-    $("#user-level").textContent = currentUser.level;
+    $("#user-level").textContent = levelLabel(currentUser.level);
     $("#user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
     $("#menu-user-name").textContent = currentUser.name;
     $("#menu-user-email").textContent = currentUser.email;
-    $("#menu-user-level").textContent = currentUser.level || "—";
+    $("#menu-user-level").textContent = levelLabel(currentUser.level);
     $("#menu-user-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
     $("#menu-topics-value").textContent =
       Array.isArray(currentUser.topics) && currentUser.topics.length > 0
         ? currentUser.topics.join(", ")
         : "—";
+    const codeToggle = document.getElementById("menu-code-learning") as HTMLInputElement | null;
+    if (codeToggle) codeToggle.checked = currentUser.code_learning !== false;
   } else {
     $("#topbar").hidden = true;
     $("#footer").hidden = true;
@@ -503,13 +676,18 @@ type PageId =
   | "page-dashboard"
   | "page-map"
   | "page-lesson"
+  | "page-code"
   | "page-recall"
   | "page-result"
   | "page-tracks"
   | "page-reviews"
-  | "page-coach";
+  | "page-coach"
+  | "page-level-change"
+  | "page-assessment";
 
 function showPage(pageId: PageId): void {
+  // While the 10-minute assessment is live the user cannot navigate away.
+  if (assessmentState && pageId !== "page-assessment") return;
   const pages = [
     "page-topic",
     "page-level",
@@ -518,11 +696,14 @@ function showPage(pageId: PageId): void {
     "page-dashboard",
     "page-map",
     "page-lesson",
+    "page-code",
     "page-recall",
     "page-result",
     "page-tracks",
     "page-reviews",
     "page-coach",
+    "page-level-change",
+    "page-assessment",
   ] as PageId[];
   pages.forEach((id) => {
     const el = $(id);
@@ -718,6 +899,7 @@ async function handleLevelNext(): Promise<void> {
     return;
   }
   localStorage.setItem("domain_selected_level", selectedLevel);
+  localStorage.setItem("domain_code_learning", String(selectedCodeLearning));
   closeOverlay($("#level-overlay"));
   showPage("page-auth");
   updateProgressDots(3);
@@ -741,6 +923,15 @@ function toggleAuthMode(showRegister: boolean): void {
   $("#register-error").hidden = true;
 }
 
+async function enterAuthenticatedApp(welcome?: string): Promise<void> {
+  // A pending locked assessment takes priority over the dashboard.
+  if (await resumeActiveAssessment()) return;
+  if (welcome) showToast(welcome, "success");
+  showPage("page-dashboard");
+  updateProgressDots(4);
+  await loadDashboard();
+}
+
 async function handleLogin(e: SubmitEvent): Promise<void> {
   e.preventDefault();
   const email = ($("#login-email") as HTMLInputElement).value.trim();
@@ -751,12 +942,9 @@ async function handleLogin(e: SubmitEvent): Promise<void> {
 
   try {
     await login(email, password);
-    // Save survey data to backend
-    await saveSurveyToBackend();
-    showToast("Berhasil masuk!", "success");
-    showPage("page-dashboard");
-    updateProgressDots(4);
-    await loadDashboard();
+    // Existing accounts keep their own level and code preference: onboarding
+    // survey selections are only applied when creating a new account.
+    await enterAuthenticatedApp("Berhasil masuk!");
   } catch (error) {
     $("#login-error").hidden = false;
     $("#login-error").textContent = (error as Error).message;
@@ -779,10 +967,20 @@ async function handleRegister(e: SubmitEvent): Promise<void> {
   try {
     await register(name, email, password);
     await saveSurveyToBackend();
-    showToast("Akun dibuat! Selamat datang.", "success");
-    showPage("page-dashboard");
-    updateProgressDots(4);
-    await loadDashboard();
+    const target = selectedLevel;
+    if (currentUser && target && levelRank(target) > levelRank(currentUser.level)) {
+      showToast("Akun dibuat. Selesaikan asesmen level 10 menit.", "success");
+      try {
+        await beginAssessment(target);
+      } catch {
+        // Akun sudah tersimpan. Kalau asesmen gagal dimulai (mis. jaringan),
+        // tetap masuk dashboard; level tetap Pemula dan bisa diulang lewat
+        // Ganti Level tanpa kehilangan akun.
+        await enterAuthenticatedApp("Akun dibuat, tetapi asesmen gagal dimulai. Coba lagi lewat Ganti Level.");
+      }
+    } else {
+      await enterAuthenticatedApp("Akun dibuat! Selamat datang.");
+    }
   } catch (error) {
     $("#register-error").hidden = false;
     $("#register-error").textContent = (error as Error).message;
@@ -887,11 +1085,15 @@ async function handleForgotReset(e: SubmitEvent): Promise<void> {
 
 async function saveSurveyToBackend(): Promise<void> {
   if (!currentUser) return;
-  const goalText = `${selectedLevel} — fokus: ${selectedTopics.join(", ")}`;
+  const goalText = `${selectedLevel ?? "beginner"} — fokus: ${selectedTopics.join(", ")}`;
 
   try {
-    const profile: Record<string, unknown> = { name: currentUser.name };
-    if (selectedLevel) profile.level = selectedLevel;
+    // Level is intentionally NOT sent here: a higher level can only be
+    // granted by the server after a locked 10-minute assessment.
+    const profile: Record<string, unknown> = {
+      name: currentUser.name,
+      code_learning: selectedCodeLearning,
+    };
     if (selectedTopics.length > 0) profile.topics = selectedTopics;
     const updated = await api<ProfileResponse>("/auth/profile", {
       method: "POST",
@@ -927,45 +1129,63 @@ async function loadDashboard(): Promise<void> {
 
   const [tracksRes, progressRes, analyticsRes, reviewsRes] = await Promise.allSettled([
     api<{ tracks: TrackSummary[] }>("/tracks"),
-    api<{ mastered: number; attempts: number; next?: Concept }>("/progress"),
+    api<ProgressSummary>("/progress"),
     api<AnalyticsSummary>("/analytics"),
     api<DueReviewResponse>("/reviews/due?limit=5"),
   ]);
 
-  let selectedTrackId: string | null = null;
   if (tracksRes.status === "fulfilled") {
-    const tracks = tracksRes.value.tracks;
-    renderDashboardTracks(tracks);
-    const selected = tracks.find((t) => t.selected);
-    if (selected) {
-      selectedTrackId = selected.id;
-      activeTrackId = selected.id;
-    }
+    renderDashboardTracks(tracksRes.value.tracks);
+    const selected = tracksRes.value.tracks.find((t) => t.selected);
+    activeTrackId = selected?.id ?? null;
   } else {
     $("#dashboard-tracks").textContent = `Gagal memuat jalur: ${(tracksRes.reason as Error).message}`;
   }
 
   let mastered = 0;
+  let progress: ProgressSummary = { mastered: 0, attempts: 0 };
   if (progressRes.status === "fulfilled") {
-    mastered = progressRes.value.mastered;
-    const next = progressRes.value.next;
-    if (next) {
+    progress = progressRes.value;
+    mastered = progress.mastered;
+    const nextTopic = progress.next_topic;
+    const nextConcept = progress.next;
+    if (nextTopic) {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "choice-card";
       card.id = "next-concept-card";
       const title = document.createElement("span");
       const strong = document.createElement("strong");
-      strong.textContent = next.title;
+      strong.textContent = nextTopic.title;
       title.append(strong);
       const small = document.createElement("small");
-      small.textContent = "Langkah selanjutmu";
+      const actionLabel =
+        nextTopic.action === "code"
+          ? "Latihan kode wajib"
+          : nextTopic.action === "recall"
+            ? "Lanjut ke pemahaman"
+            : "Baca materi dulu";
+      small.textContent = `${actionLabel} · ${nextTopic.phase_label}`;
       card.append(title, small);
-      card.addEventListener("click", () => openRecallProgress(next));
+      card.addEventListener("click", () => openNextTopic(nextTopic));
+      $("#continue-learning").replaceChildren(card);
+    } else if (nextConcept) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "choice-card";
+      card.id = "next-concept-card";
+      const title = document.createElement("span");
+      const strong = document.createElement("strong");
+      strong.textContent = nextConcept.title;
+      title.append(strong);
+      const small = document.createElement("small");
+      small.textContent = "Langkah selanjutnya";
+      card.append(title, small);
+      card.addEventListener("click", () => openRecallProgress(nextConcept));
       $("#continue-learning").replaceChildren(card);
     } else {
       $("#continue-learning").textContent =
-        "Semua konsep awal sudah dikuasai! Pilih jalur di atas atau kerjakan tinjauan jatuh tempo.";
+        "Semua topik di jalur aktif sudah tuntas! Pilih jalur lain atau kerjakan tinjauan jatuh tempo.";
     }
   } else {
     $("#continue-learning").textContent = "Belum bisa memuat langkah berikutnya.";
@@ -974,13 +1194,19 @@ async function loadDashboard(): Promise<void> {
   if (analyticsRes.status === "fulfilled") {
     const analytics = analyticsRes.value;
     $("#stat-concepts").textContent = String(analytics.mastered);
-    $("#stat-topics").textContent = String(analytics.mastered);
+    $("#stat-topics").textContent = String(progress.completed_topics ?? mastered);
     $("#stat-streak").textContent = String(analytics.streak_days);
   } else {
     $("#stat-concepts").textContent = String(mastered);
-    $("#stat-topics").textContent = String(mastered);
+    $("#stat-topics").textContent = String(progress.completed_topics ?? mastered);
     $("#stat-streak").textContent = "0";
   }
+
+  const coreLabel =
+    progress.core_topics && progress.core_topics > 0
+      ? `Inti 3 bulan ${progress.core_completed ?? 0}/${progress.core_topics} · Topik ${progress.completed_topics ?? 0}/${progress.total_topics ?? 0}`
+      : `${mastered} konsep dikuasai`;
+  $("#step-label").textContent = `${coreLabel}${progress.job_ready ? " · Siap kerja" : ""}`;
 
   const dueCount = reviewsRes.status === "fulfilled" ? reviewsRes.value.count : 0;
   lastDueCount = dueCount;
@@ -994,17 +1220,20 @@ async function loadDashboard(): Promise<void> {
   }
 
   const analytics = analyticsRes.status === "fulfilled" ? analyticsRes.value : null;
-  const progress = progressRes.status === "fulfilled" ? progressRes.value : { mastered, attempts: 0 };
   void loadAiInsight(analytics, progress, dueCount);
 
-  if (selectedTrackId) {
-    const [trackResult] = await Promise.allSettled([
-      openTrack(selectedTrackId, false),
-      refreshConcepts(),
-    ]);
-    if (trackResult.status === "rejected") {
-      showToast(`Gagal memuat peta: ${(trackResult.reason as Error).message}`, "error");
-    }
+  try {
+    await refreshConcepts();
+  } catch {
+    // Concept list is supplementary; dashboard still works from the roadmap.
+  }
+}
+
+function openNextTopic(step: NextTopicStep): void {
+  if (step.action === "code") {
+    void openTopicCode(step.track_id, step.topic_id);
+  } else {
+    void openLesson(step.track_id, step.topic_id);
   }
 }
 
@@ -1038,7 +1267,7 @@ function renderDueReviews(reviews: DueReview[]): void {
 
 async function loadAiInsight(
   analytics: AnalyticsSummary | null,
-  progress: { mastered: number; attempts: number; next?: Concept },
+  progress: ProgressSummary,
   dueCount: number,
 ): Promise<void> {
   const wrap = $("#ai-coach");
@@ -1154,16 +1383,14 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
 
     const meta = document.createElement("span");
     meta.className = "track-meta";
-    const masteredNote =
-      track.mastered_topics > 0 ? ` · ${track.mastered_topics} dikuasai` : "";
-    meta.textContent = `${track.chapters} bab · ${track.topics} topik${masteredNote}`;
+    meta.textContent = `${track.chapters} bab (${track.core_chapters} inti · Jago 3 bulan) · ${track.topics} topik · ${track.completed_topics} selesai`;
 
     const progressTrack = document.createElement("div");
     progressTrack.className = "progress-track";
     const fill = document.createElement("div");
     fill.className = "progress-fill";
     const pct =
-      track.topics > 0 ? Math.round((track.mastered_topics / track.topics) * 100) : 0;
+      track.topics > 0 ? Math.round((track.completed_topics / track.topics) * 100) : 0;
     fill.style.width = `${pct}%`;
     progressTrack.append(fill);
 
@@ -1264,26 +1491,33 @@ function openRecall(detail: ConceptDetail): void {
   answer?.focus();
 }
 
-// ===== Existing Recall/Concept/Map Logic (kept for dashboard deep-dive) =====
+// ===== Existing Recall/Concept/Map Logic =====
 function renderConcepts(allItems: ConceptDetail[]): void {
   const list = $("#concept-list");
   list.replaceChildren();
 
-  const visible = allItems.filter(
-    (item) => item.state === "mastered" || item.ready,
-  );
-  const items = visible.length > 0 ? visible : allItems.slice(0, 1);
+  const visible = allItems
+    .filter((item) => item.ready && item.state !== "mastered")
+    .slice(0, 5);
 
-  items.forEach((item, index) => {
+  if (visible.length === 0) {
     const li = document.createElement("li");
-    li.className =
-      "concept" +
-      (item.state === "mastered" ? " mastered" : "") +
-      (item.ready ? "" : " locked");
+    li.className = "hint";
+    li.textContent =
+      allItems.length === 0
+        ? "Pilih jalur untuk melihat langkah belajarmu."
+        : "Tidak ada pemahaman tertunda di jalur ini. Buka peta untuk lanjut ke topik berikutnya.";
+    list.append(li);
+    return;
+  }
+
+  visible.forEach((item, index) => {
+    const li = document.createElement("li");
+    li.className = "concept" + (item.state === "mastered" ? " mastered" : "");
 
     const idx = document.createElement("span");
     idx.className = "concept-index";
-    idx.textContent = item.state === "mastered" ? "✓" : String(index + 1);
+    idx.textContent = String(index + 1);
 
     const body = document.createElement("div");
     body.className = "concept-body";
@@ -1300,10 +1534,8 @@ function renderConcepts(allItems: ConceptDetail[]): void {
     meta.className = "concept-meta";
 
     const chip = document.createElement("span");
-    chip.className = "chip" + (item.ready ? "" : " locked");
-    chip.textContent = item.ready
-      ? (STATE_LABELS[item.state] ?? item.state)
-      : `Terkunci — selesaikan prasyaratnya dulu`;
+    chip.className = "chip";
+    chip.textContent = STATE_LABELS[item.state] ?? item.state;
 
     const score = document.createElement("span");
     score.textContent =
@@ -1315,12 +1547,8 @@ function renderConcepts(allItems: ConceptDetail[]): void {
     btn.type = "button";
     btn.className = "mini-btn";
     const needsMaterial = !!item.concept.topic && !item.material_viewed;
-    btn.textContent =
-      item.state === "mastered" ? "Tinjau lagi" : needsMaterial ? "Baca Materi Dulu" : "Latihan recall";
-    btn.disabled = !item.ready;
+    btn.textContent = needsMaterial ? "Mulai dari Materi" : "Lanjut Pemahaman";
     btn.addEventListener("click", () => {
-      // Material first, questions after: an unseen topic opens its lesson,
-      // never the recall form directly.
       if (needsMaterial && item.concept.topic) {
         void openLesson(item.concept.track, item.concept.topic);
       } else {
@@ -1333,9 +1561,6 @@ function renderConcepts(allItems: ConceptDetail[]): void {
     li.append(idx, body);
     list.append(li);
   });
-
-  const mastered = allItems.filter((i) => i.state === "mastered").length;
-  $("#step-label").textContent = `${mastered}/${allItems.length} konsep dikuasai`;
 }
 
 async function refreshConcepts(): Promise<void> {
@@ -1362,6 +1587,18 @@ async function openTrack(trackId: string, scroll = true): Promise<void> {
   }
 }
 
+function topicStatusLabel(topic: TopicSummary): string {
+  if (!topic.ready) return "Terkunci";
+  if (topic.completed) return "Selesai";
+  if (topic.code_required && !topic.code_passed && (topic.state === "tentative" || topic.state === "mastered")) {
+    return "Latihan kode";
+  }
+  if (topic.state === "tentative" || topic.state === "mastered" || topic.state === "practicing" || topic.state === "needs_review") {
+    return "Lanjutkan";
+  }
+  return "Mulai";
+}
+
 function renderMap(detail: TrackDetail): void {
   const list = $("#map-list");
   list.replaceChildren();
@@ -1375,7 +1612,10 @@ function renderMap(detail: TrackDetail): void {
 
   for (const chapter of detail.chapters) {
     const section = document.createElement("section");
-    section.className = "map-chapter" + (chapter.ready ? "" : " is-locked");
+    section.className =
+      "map-chapter" +
+      (chapter.ready ? "" : " is-locked") +
+      (chapter.phase === "core" ? " is-core" : " is-expert");
 
     const head = document.createElement("button");
     head.type = "button";
@@ -1392,12 +1632,12 @@ function renderMap(detail: TrackDetail): void {
     const t = document.createElement("strong");
     t.textContent = chapter.title;
     const s = document.createElement("small");
-    s.textContent = chapter.subtitle;
+    s.textContent = `${chapter.phase_label} · ${chapter.subtitle}`;
     titles.append(t, s);
 
     const state = document.createElement("span");
     state.className = "chip" + (chapter.ready ? "" : " locked");
-    state.textContent = chapter.ready ? "Terbuka" : "Terkunci";
+    state.textContent = chapter.ready ? chapter.phase_label : "Terkunci";
     head.append(num, titles, state);
 
     const body = document.createElement("div");
@@ -1410,21 +1650,23 @@ function renderMap(detail: TrackDetail): void {
     });
 
     const topics = topicsByChapter.get(chapter.id) ?? [];
-    const visibleTopics = topics.filter((topic) => topic.ready || topic.state === "mastered");
-
-    if (visibleTopics.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "hint";
-      empty.textContent = "Topik bab ini terbuka setelah bab sebelumnya selesai.";
-      body.append(empty);
+    if (chapter.guide) {
+      const guide = document.createElement("p");
+      guide.className = "map-guide";
+      guide.textContent = chapter.guide;
+      body.append(guide);
     }
 
-    for (const topic of visibleTopics) {
+    for (const topic of topics) {
       const row = document.createElement("button");
       row.type = "button";
-      row.className = "map-topic" + (topic.state === "mastered" ? " is-mastered" : "");
+      row.className =
+        "map-topic" +
+        (topic.completed ? " is-mastered" : "") +
+        (topic.ready ? "" : " is-locked");
       row.dataset.topicId = topic.id;
       row.dataset.trackId = detail.track.id;
+      row.disabled = !topic.ready;
 
       const main = document.createElement("span");
       main.className = "map-topic-main";
@@ -1435,12 +1677,36 @@ function renderMap(detail: TrackDetail): void {
       main.append(tt, dd);
 
       const chip = document.createElement("span");
-      chip.className = "chip" + (topic.state === "mastered" ? "" : " locked");
-      chip.textContent = topic.state === "mastered" ? "Dikuasai" : topic.graded ? "Latihan" : "Materi";
+      chip.className = "chip" + (topic.completed ? "" : topic.ready ? "" : " locked");
+      chip.textContent = topicStatusLabel(topic);
 
       row.append(main, chip);
-      row.addEventListener("click", () => void openLesson(detail.track.id, topic.id));
+      if (topic.ready) {
+        row.addEventListener("click", () => void openLesson(detail.track.id, topic.id));
+      }
       body.append(row);
+    }
+
+    if (chapter.sources && chapter.sources.length > 0) {
+      const sources = document.createElement("div");
+      sources.className = "lesson-sources map-sources";
+      const label = document.createElement("p");
+      label.className = "label";
+      label.textContent = "Sumber riset utama";
+      const ul = document.createElement("ul");
+      for (const [title, url] of chapter.sources) {
+        if (!url.startsWith("https://")) continue;
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = title;
+        li.append(a);
+        ul.append(li);
+      }
+      sources.append(label, ul);
+      body.append(sources);
     }
 
     section.append(head, body);
@@ -1448,17 +1714,53 @@ function renderMap(detail: TrackDetail): void {
   }
 }
 
+type FlowStepOptions = {
+  materialDone: boolean;
+  recallDone: boolean;
+  showCode: boolean;
+  codeDone: boolean;
+  active?: "material" | "recall" | "code";
+};
+
+function renderFlowSteps(container: HTMLElement, opts: FlowStepOptions): void {
+  container.replaceChildren();
+  const steps: Array<{ key: "material" | "recall" | "code"; label: string; done: boolean }> = [
+    { key: "material", label: "Materi", done: opts.materialDone },
+    { key: "recall", label: "Pemahaman (Active Recall)", done: opts.recallDone },
+  ];
+  if (opts.showCode) {
+    steps.push({ key: "code", label: "Latihan Kode", done: opts.codeDone });
+  }
+  for (const step of steps) {
+    const li = document.createElement("li");
+    li.className =
+      "flow-step" +
+      (step.done ? " is-done" : "") +
+      (opts.active === step.key ? " is-active" : "");
+    li.textContent = `${step.done ? "✓" : opts.active === step.key ? "●" : "○"} ${step.label}`;
+    container.append(li);
+  }
+}
+
 async function openLesson(trackId: string, topicId: string): Promise<void> {
   showPage("page-lesson");
   updateProgressDots(4);
   $("#lesson-title").textContent = "Memuat materi…";
+  $("#lesson-chapter").textContent = "";
+  $("#lesson-meta").replaceChildren();
+  $("#lesson-steps").replaceChildren();
+  $("#lesson-guide").textContent = "";
   $("#lesson-brief").textContent = "";
   $("#lesson-points").replaceChildren();
+  $("#lesson-sources").replaceChildren();
   $("#lesson-action").replaceChildren();
   lessonTopicId = topicId;
+  activeTopicDetail = null;
 
   try {
-    const topic = await api<TopicDetail>(`/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`);
+    const topic = await api<TopicDetail>(
+      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
+    );
     renderLesson(topic);
   } catch (error) {
     $("#lesson-title").textContent = "Materi terkunci";
@@ -1467,8 +1769,38 @@ async function openLesson(trackId: string, topicId: string): Promise<void> {
 }
 
 function renderLesson(topic: TopicDetail): void {
+  activeTopicDetail = topic;
   $("#lesson-title").textContent = topic.title;
   $("#lesson-chapter").textContent = `Bab ${topic.chapter_number} · ${topic.chapter_title}`;
+
+  const meta = $("#lesson-meta");
+  meta.replaceChildren();
+  const phaseChip = document.createElement("span");
+  phaseChip.className = `chip phase-${topic.phase}`;
+  phaseChip.textContent = topic.phase_label;
+  const codeChip = document.createElement("span");
+  codeChip.className = "chip";
+  codeChip.textContent = topic.code_required
+    ? topic.code_passed
+      ? "Kode: lolos"
+      : "Kode: wajib"
+    : topic.code_available && !topic.code_learning
+      ? "Kode: nonaktif"
+      : "Kode: tidak wajib";
+  meta.append(phaseChip, codeChip);
+
+  const conceptPassed =
+    topic.concept?.state === "tentative" || topic.concept?.state === "mastered";
+  renderFlowSteps($("#lesson-steps"), {
+    materialDone: true,
+    recallDone: conceptPassed,
+    showCode: topic.code_required,
+    codeDone: topic.code_passed,
+    active: conceptPassed && topic.code_required && !topic.code_passed ? "code" : "material",
+  });
+
+  $("#lesson-guide").textContent = topic.chapter_guide || "";
+  $("#lesson-guide").hidden = !topic.chapter_guide;
   $("#lesson-brief").textContent = topic.brief;
 
   const points = $("#lesson-points");
@@ -1479,15 +1811,35 @@ function renderLesson(topic: TopicDetail): void {
     points.append(li);
   }
 
+  const sourcesWrap = $("#lesson-sources");
+  sourcesWrap.replaceChildren();
+  if (topic.sources && topic.sources.length > 0) {
+    const label = document.createElement("p");
+    label.className = "label";
+    label.textContent = "Sumber riset utama";
+    const ul = document.createElement("ul");
+    for (const [title, url] of topic.sources) {
+      if (!url.startsWith("https://")) continue;
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = title;
+      li.append(a);
+      ul.append(li);
+    }
+    sourcesWrap.append(label, ul);
+  }
+
   const action = $("#lesson-action");
   action.replaceChildren();
 
   if (topic.concept) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn";
-    btn.textContent =
-      topic.state === "mastered" ? "Tinjau recall konsep ini" : "Sudah Paham — Mulai Soal";
+    btn.className = "btn btn-block";
+    btn.textContent = "Lanjut ke Pemahaman →";
     btn.disabled = !topic.concept.ready && topic.state !== "mastered";
     btn.addEventListener("click", () => {
       if (topic.concept) openRecall(topic.concept);
@@ -1498,18 +1850,223 @@ function renderLesson(topic: TopicDetail): void {
       const hint = document.createElement("p");
       hint.className = "hint";
       hint.style.marginTop = "8px";
-      hint.textContent =
-        "Kalau sudah paham materinya, buktikan dengan jawabanmu sendiri. Butuh skor minimal 95 untuk bisa lanjut.";
+      if (topic.code_required && !topic.code_passed && !conceptPassed) {
+        hint.textContent =
+          "Alur wajib topik ini: pahami materi → buktikan pemahaman (skor minimal 95) → latihan kode. Latihan kode terbuka setelah pemahaman lolos.";
+      } else if (topic.code_required && !topic.code_passed) {
+        hint.textContent =
+          "Pemahamanmu sudah lolos. Lanjutkan ke latihan kode wajib untuk menuntaskan topik ini.";
+      } else if (topic.code_required && topic.code_passed) {
+        hint.textContent =
+          "Topik ini sudah tuntas (pemahaman + latihan kode). Kamu tetap bisa meninjau ulang pemahaman.";
+      } else if (!topic.code_available) {
+        hint.textContent =
+          "Topik kolaborasi AI: tidak ada latihan kode. Alur topik ini cukup materi → pemahaman (skor minimal 95).";
+      } else {
+        hint.textContent =
+          "Belajar Kode sedang nonaktif di pengaturanmu. Alur topik ini cukup materi → pemahaman (skor minimal 95).";
+      }
       action.append(hint);
     }
   } else {
     const hint = document.createElement("p");
     hint.className = "hint";
-    hint.textContent = "Topik materi — tidak ada latihan bergradasi. Lanjutkan ke topik berikutnya setelah paham.";
+    hint.textContent = "Materi topik ini sudah terbuka. Lanjutkan ke topik berikutnya di peta jalur.";
     action.append(hint);
   }
 }
 
+// ===== Code Practice =====
+function codeDraftKey(topicId: string): string {
+  return `domain_code_draft_${topicId}`;
+}
+
+async function openTopicCode(trackId: string, topicId: string): Promise<void> {
+  showPage("page-code");
+  updateProgressDots(4);
+  $("#code-title").textContent = "Memuat latihan kode…";
+  $("#code-prompt").textContent = "";
+  $("#code-hints-list").replaceChildren();
+  $("#code-meta").replaceChildren();
+  $("#code-steps").replaceChildren();
+  $("#code-result").hidden = true;
+  $("#code-error").hidden = true;
+  activeCodeTopic = null;
+
+  try {
+    const topic = await api<TopicDetail>(
+      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
+    );
+    if (!topic.code_exercise) {
+      showToast("Latihan kode tidak tersedia untuk topik ini.", "info");
+      void openLesson(trackId, topicId);
+      return;
+    }
+    renderCodePractice(topic);
+  } catch (error) {
+    $("#code-title").textContent = "Latihan kode gagal dimuat";
+    $("#code-prompt").textContent = (error as Error).message;
+  }
+}
+
+function renderCodePractice(topic: TopicDetail): void {
+  activeCodeTopic = topic;
+  const exercise = topic.code_exercise;
+  if (!exercise) return;
+  $("#code-title").textContent = `Latihan Kode · ${exercise.title}`;
+  const meta = $("#code-meta");
+  meta.replaceChildren();
+  const lang = document.createElement("span");
+  lang.className = "chip";
+  lang.textContent = exercise.language;
+  const phase = document.createElement("span");
+  phase.className = `chip phase-${topic.phase}`;
+  phase.textContent = topic.phase_label;
+  const status = document.createElement("span");
+  status.className = "chip";
+  status.textContent = topic.code_passed
+    ? `Lolos · terbaik ${topic.code_best_score}`
+    : "Belum lolos";
+  meta.append(lang, phase, status);
+
+  renderFlowSteps($("#code-steps"), {
+    materialDone: true,
+    recallDone: true,
+    showCode: true,
+    codeDone: topic.code_passed,
+    active: "code",
+  });
+
+  $("#code-prompt").textContent = exercise.prompt;
+  const hints = $("#code-hints-list");
+  hints.replaceChildren();
+  for (const hint of exercise.hints) {
+    const li = document.createElement("li");
+    li.textContent = hint;
+    hints.append(li);
+  }
+  const answer = $("#code-answer") as HTMLTextAreaElement;
+  answer.value = localStorage.getItem(codeDraftKey(topic.id)) ?? exercise.starter ?? "";
+  const errorEl = $("#code-error");
+  errorEl.hidden = true;
+  const result = $("#code-result");
+  result.hidden = true;
+  result.replaceChildren();
+  ($("#code-submit") as HTMLButtonElement).disabled = false;
+  ($("#code-submit") as HTMLButtonElement).textContent = "Periksa Kode";
+}
+
+async function handleCodeSubmit(): Promise<void> {
+  if (!activeCodeTopic || !activeCodeTopic.code_exercise) return;
+  const answer = ($("#code-answer") as HTMLTextAreaElement).value.trim();
+  const errorEl = $("#code-error");
+  errorEl.hidden = true;
+  if (!answer) {
+    errorEl.hidden = false;
+    errorEl.textContent = "Tulis kode dulu sebelum memeriksa.";
+    return;
+  }
+  const btn = $("#code-submit") as HTMLButtonElement;
+  btn.disabled = true;
+  btn.textContent = "Memeriksa...";
+  try {
+    const topic = activeCodeTopic;
+    localStorage.setItem(codeDraftKey(topic.id), answer);
+    const outcome = await api<CodeAttemptOutcome>(
+      `/tracks/${encodeURIComponent(topic.track_id)}/topics/${encodeURIComponent(topic.id)}/code-attempts`,
+      { method: "POST", body: JSON.stringify({ code: answer }) },
+    );
+    if (outcome.passed) {
+      topic.code_passed = true;
+      topic.code_best_score = Math.max(topic.code_best_score, outcome.best_score);
+    }
+    renderCodeOutcome(topic, outcome);
+    if (outcome.passed) {
+      showToast("Latihan kode lolos!", "success");
+    }
+  } catch (error) {
+    errorEl.hidden = false;
+    errorEl.textContent = (error as Error).message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Periksa Kode";
+  }
+}
+
+function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): void {
+  const wrap = $("#code-result");
+  wrap.replaceChildren();
+  wrap.hidden = false;
+
+  const row = document.createElement("div");
+  row.className = "result-score-row";
+  const score = document.createElement("span");
+  score.className = "result-score" + (outcome.passed ? "" : " failed");
+  score.textContent = String(outcome.score);
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.textContent = outcome.passed ? "Lolos" : "Belum lolos";
+  row.append(score, chip);
+
+  const verdict = document.createElement("p");
+  verdict.className = "lesson-brief";
+  verdict.textContent = outcome.feedback;
+
+  const meta = document.createElement("p");
+  meta.className = "hint";
+  meta.textContent = `Percobaan ${outcome.attempts} · lolos ${outcome.passes} · skor terbaik ${outcome.best_score} · wajib semua elemen (${outcome.matched_elements.length}/${outcome.total_elements}) dan panjang minimal ${topic.code_exercise?.min_length ?? 40} karakter.`;
+
+  wrap.append(row, verdict, meta);
+
+  if (outcome.missing_elements.length > 0) {
+    const missing = document.createElement("p");
+    missing.className = "hint";
+    missing.textContent = `Belum muncul di kode: ${outcome.missing_elements.join(", ")}.`;
+    wrap.append(missing);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "result-actions";
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "btn btn-block";
+  if (outcome.passed && outcome.next) {
+    nextBtn.textContent = `Lanjut: ${outcome.next.title}`;
+    nextBtn.addEventListener("click", () => openRecallProgress(outcome.next as Concept));
+    actions.append(nextBtn);
+  } else if (outcome.passed) {
+    nextBtn.textContent = "Ke Peta Jalur";
+    nextBtn.addEventListener("click", () => {
+      if (activeTrackId) void openTrack(activeTrackId);
+      else {
+        showPage("page-tracks");
+        updateProgressDots(4);
+      }
+    });
+    actions.append(nextBtn);
+  }
+
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.className = "btn btn-quiet btn-block";
+  retryBtn.textContent = outcome.passed ? "Perbaiki Kode" : "Coba Lagi";
+  retryBtn.addEventListener("click", () => {
+    const answer = $("#code-answer") as HTMLTextAreaElement;
+    answer.focus();
+    wrap.hidden = true;
+  });
+  actions.append(retryBtn);
+
+  if (!outcome.passed) {
+    const lessonBtn = document.createElement("button");
+    lessonBtn.type = "button";
+    lessonBtn.className = "btn btn-quiet btn-block";
+    lessonBtn.textContent = "Baca Materi Lagi";
+    lessonBtn.addEventListener("click", () => void openLesson(topic.track_id, topic.id));
+    actions.append(lessonBtn);
+  }
+  wrap.append(actions);
+}
 
 function renderSuggestions(tips: string[]): void {
   const list = $("#result-suggestions");
@@ -1542,7 +2099,11 @@ function buildAttemptSuggestions(
     tips.push(
       "Konsep ini sudah dikuasai. Jadwal tinjauan SM-2 akan memunculkannya lagi sebelum kamu lupa.",
     );
-    if (outcome.next) tips.push(`Lanjut ke "${outcome.next.title}" selagi masih segar.`);
+    if (outcome.code_required && !outcome.code_passed) {
+      tips.push("Pemahaman sudah lolos. Kerjakan latihan kode wajib untuk menuntaskan topik ini.");
+    } else if (outcome.next) {
+      tips.push(`Lanjut ke "${outcome.next.title}" selagi masih segar.`);
+    }
   } else {
     tips.push("Satu jawaban lolos lagi (skor minimal 95) akan membuat konsep ini Menguasai.");
     tips.push("Coba jelaskan lagi tanpa melihat materi — kalau lancar, tandanya sudah nempel.");
@@ -1566,14 +2127,46 @@ function renderAttemptResult(
   scoreEl.textContent = String(outcome.record.score);
   scoreEl.classList.toggle("failed", !outcome.record.passed);
   $("#result-state").textContent = STATE_LABELS[outcome.state] ?? outcome.state;
-  $("#result-verdict").textContent = outcome.record.passed
-    ? outcome.state === "mastered"
-      ? "Luar biasa — konsep ini sudah kamu kuasai. Materi berikutnya terbuka."
-      : "Lolos. Satu lagi jawaban dengan skor minimal 95 akan membuat konsep ini Menguasai."
-    : "Belum lolos. Butuh skor minimal 95 untuk bisa lanjut — baca lagi materinya, fokus pada istilah yang belum muncul, lalu coba lagi.";
-  $("#result-next").textContent = outcome.next
-    ? `Berikutnya: ${outcome.next.title}`
-    : "Tidak ada konsep berikutnya di jalur ini untuk sekarang.";
+
+  const codePending =
+    outcome.record.passed &&
+    outcome.code_required &&
+    !outcome.code_passed &&
+    !!concept.concept.topic;
+  if (!outcome.record.passed) {
+    $("#result-verdict").textContent =
+      "Belum lolos. Butuh skor minimal 95 — baca lagi materinya, lengkapi istilah kunci yang belum muncul, lalu coba lagi.";
+  } else if (codePending) {
+    $("#result-verdict").textContent =
+      "Pemahaman lolos. Sesuai alur wajib, lanjutkan ke latihan kode topik ini untuk menuntaskannya.";
+  } else if (outcome.topic_completed) {
+    $("#result-verdict").textContent =
+      outcome.state === "mastered"
+        ? "Luar biasa — konsep dan topik ini sudah tuntas. Topik berikutnya terbuka."
+        : "Lolos dan topik tuntas. Satu jawaban lolos lagi (skor minimal 95) akan membuat konsep ini Menguasai.";
+  } else {
+    $("#result-verdict").textContent =
+      "Lolos. Satu jawaban lolos lagi dengan skor minimal 95 akan membuat konsep ini Menguasai.";
+  }
+
+  let nextAction: (() => void) | null = null;
+  let nextLabel = "";
+  if (codePending && concept.concept.topic) {
+    const topicId = concept.concept.topic;
+    nextAction = () => void openTopicCode(concept.concept.track, topicId);
+    nextLabel = "Lanjut ke Latihan Kode →";
+  } else if (outcome.record.passed && outcome.next) {
+    const next = outcome.next;
+    nextAction = () => openRecallProgress(next);
+    nextLabel = `Lanjut: ${next.title}`;
+  }
+  lastNextAction = nextAction;
+  $("#result-next").textContent =
+    nextLabel ||
+    (outcome.record.passed
+      ? "Tidak ada langkah berikutnya di jalur ini untuk sekarang."
+      : "Perbaiki jawabanmu dulu untuk membuka langkah berikutnya.");
+
   const aiEl = $("#result-ai");
   if (semantic === undefined) {
     aiEl.hidden = false;
@@ -1585,8 +2178,8 @@ function renderAttemptResult(
     aiEl.hidden = true;
   }
   const nextBtn = $("#result-next-btn") as HTMLButtonElement;
-  nextBtn.hidden = !outcome.next;
-  if (outcome.next) nextBtn.textContent = `Lanjut: ${outcome.next.title}`;
+  nextBtn.hidden = !nextAction;
+  if (nextAction) nextBtn.textContent = nextLabel;
   ($("#result-retry-btn") as HTMLButtonElement).hidden = outcome.state === "mastered";
   ($("#result-lesson-btn") as HTMLButtonElement).hidden = !concept.concept.topic;
   renderSuggestions(buildAttemptSuggestions(outcome, semantic ?? null));
@@ -1600,6 +2193,7 @@ function showSessionResult(): void {
   sessionPasses = 0;
   sessionMastered.length = 0;
 
+  lastNextAction = null;
   $("#result-attempt-block").hidden = true;
   $("#result-session-block").hidden = false;
   $("#result-title").textContent = "Sesi Belajarmu Selesai";
@@ -1684,6 +2278,372 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
   }
 }
 
+// ===== Level Reselection & Locked 10-Minute Assessment =====
+function applyUpdatedAuth(user: AuthUser, token: string): void {
+  currentUser = user;
+  accessToken = token;
+  localStorage.setItem("domain_user", JSON.stringify(currentUser));
+  localStorage.setItem("domain_access_token", token);
+  applyAuthUI();
+}
+
+function setAssessmentLock(locked: boolean): void {
+  document.body.classList.toggle("assessment-lock", locked);
+  const menuBtn = document.getElementById("topbar-menu-btn") as HTMLButtonElement | null;
+  if (menuBtn) menuBtn.disabled = locked;
+  if (locked) {
+    const topbarMenu = document.getElementById("topbar-menu");
+    if (topbarMenu) topbarMenu.hidden = true;
+    $("#topbar").hidden = true;
+    $("#footer").hidden = true;
+    $("#logo-bg").classList.remove("logo-bg--subtle");
+  } else {
+    applyAuthUI();
+  }
+}
+
+function openLevelChange(): void {
+  $("#topbar-menu").hidden = true;
+  ($("#topbar-menu-btn") as HTMLButtonElement).setAttribute("aria-expanded", "false");
+  renderLevelChange();
+  showPage("page-level-change");
+  updateProgressDots(4);
+}
+
+function renderLevelChange(): void {
+  const current = currentUser?.level ?? "beginner";
+  selectedLevelChange = current;
+  $("#level-change-current").textContent = levelLabel(current);
+  $("#level-change-error").hidden = true;
+  const grid = $("#level-change-grid");
+  grid.replaceChildren();
+  const submit = $("#level-change-submit") as HTMLButtonElement;
+
+  LEVELS.forEach((level) => {
+    const isSelected = selectedLevelChange === level.id;
+    const card = document.createElement("label");
+    card.className = `choice-card${isSelected ? " selected" : ""}`;
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "level_change";
+    input.value = level.id;
+    input.checked = isSelected;
+    const text = document.createElement("span");
+    text.className = "choice-text";
+    const title = document.createElement("span");
+    title.className = "choice-title";
+    title.textContent =
+      level.id === current ? `${level.label} (level sekarang)` : level.label;
+    const desc = document.createElement("small");
+    const needsTest = levelRank(level.id) > levelRank(current);
+    desc.textContent = `${level.desc}${needsTest ? " Wajib asesmen 10 menit terkunci." : " Bisa langsung disimpan."}`;
+    text.append(title, desc);
+    card.append(input, text);
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      selectedLevelChange = input.value;
+      $$("#level-change-grid .choice-card").forEach((c) => c.classList.remove("selected"));
+      card.classList.add("selected");
+      submit.disabled = false;
+      submit.textContent =
+        levelRank(selectedLevelChange) > levelRank(current)
+          ? "Mulai Asesmen 10 Menit"
+          : "Simpan Level";
+    });
+    grid.append(card);
+  });
+
+  submit.disabled = false;
+  submit.textContent =
+    levelRank(selectedLevelChange) > levelRank(current)
+      ? "Mulai Asesmen 10 Menit"
+      : "Simpan Level";
+}
+
+async function submitLevelChange(): Promise<void> {
+  if (!selectedLevelChange || !currentUser) return;
+  const errorEl = $("#level-change-error");
+  errorEl.hidden = true;
+  const target = selectedLevelChange;
+  const btn = $("#level-change-submit") as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    if (levelRank(target) > levelRank(currentUser.level)) {
+      await beginAssessment(target);
+    } else {
+      const updated = await api<ProfileResponse>("/auth/profile", {
+        method: "POST",
+        body: JSON.stringify({ level: target }),
+      });
+      applyUpdatedAuth(updated.user, updated.access_token);
+      showToast(`Level disimpan: ${levelLabel(target)}`, "success");
+      showPage("page-dashboard");
+      updateProgressDots(4);
+      await loadDashboard();
+    }
+  } catch (error) {
+    errorEl.hidden = false;
+    errorEl.textContent = (error as Error).message;
+    showToast((error as Error).message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function beginAssessment(targetLevel: string): Promise<void> {
+  const errorEl = document.getElementById("level-change-error");
+  try {
+    const data = await api<{ assessment: AssessmentSession }>("/auth/assessment/start", {
+      method: "POST",
+      body: JSON.stringify({ target_level: targetLevel }),
+    });
+    startAssessmentSession(data.assessment);
+  } catch (error) {
+    if (errorEl) {
+      errorEl.hidden = false;
+      errorEl.textContent = (error as Error).message;
+    }
+    showToast((error as Error).message, "error");
+    throw error;
+  }
+}
+
+function assessmentStorageKey(id: string): string {
+  return `domain_assessment_${id}`;
+}
+
+function loadStoredAssessmentAnswers(id: string, questions: AssessmentQuestion[]): AssessmentAnswers {
+  try {
+    const raw = localStorage.getItem(assessmentStorageKey(id));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: AssessmentAnswers = {};
+    for (const question of questions) {
+      const value = parsed?.[question.id];
+      if (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value < question.options.length
+      ) {
+        out[question.id] = value;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function persistAssessmentAnswers(): void {
+  if (!assessmentState) return;
+  localStorage.setItem(
+    assessmentStorageKey(assessmentState.id),
+    JSON.stringify(assessmentState.answers),
+  );
+}
+
+function clearAssessmentTimer(): void {
+  if (assessmentInterval !== null) {
+    clearInterval(assessmentInterval);
+    assessmentInterval = null;
+  }
+}
+
+function startAssessmentSession(assessment: AssessmentSession): void {
+  clearAssessmentTimer();
+  assessmentState = {
+    ...assessment,
+    answers: loadStoredAssessmentAnswers(assessment.id, assessment.questions),
+    submitting: false,
+  };
+  setAssessmentLock(true);
+  $("#assessment-test").hidden = false;
+  $("#assessment-result").hidden = true;
+  $("#assessment-title").textContent = `Asesmen ${levelLabel(assessment.target_level)} · 10 Menit`;
+  $("#assessment-target").textContent = levelLabel(assessment.target_level);
+  $("#assessment-error").hidden = true;
+  const submit = $("#assessment-submit") as HTMLButtonElement;
+  submit.disabled = false;
+  submit.textContent = "Kumpulkan Jawaban";
+  renderAssessmentQuestions();
+  updateAssessmentProgress();
+  updateAssessmentTimer();
+  showPage("page-assessment");
+  updateProgressDots(4);
+  startAssessmentTicker();
+  try {
+    history.pushState({ domainAssessment: true }, "", location.href);
+  } catch {
+    // History trapping is best-effort; the server timer is authoritative.
+  }
+}
+
+function startAssessmentTicker(): void {
+  clearAssessmentTimer();
+  assessmentInterval = window.setInterval(() => {
+    if (!assessmentState) {
+      clearAssessmentTimer();
+      return;
+    }
+    updateAssessmentTimer();
+    const remaining = new Date(assessmentState.ends_at).getTime() - Date.now();
+    if (remaining <= 0) {
+      clearAssessmentTimer();
+      void submitAssessment(true);
+    }
+  }, 500);
+}
+
+function renderAssessmentQuestions(): void {
+  const wrap = $("#assessment-questions");
+  wrap.replaceChildren();
+  if (!assessmentState) return;
+  assessmentState.questions.forEach((question, index) => {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "assessment-question";
+    const legend = document.createElement("legend");
+    const category = document.createElement("span");
+    category.className = "chip";
+    category.textContent = question.category;
+    const prompt = document.createElement("span");
+    prompt.className = "assessment-prompt";
+    prompt.textContent = `${index + 1}. ${question.prompt}`;
+    legend.append(category, prompt);
+
+    question.options.forEach((option, optionIndex) => {
+      const label = document.createElement("label");
+      label.className = "assessment-option";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = `assessment_${question.id}`;
+      input.value = String(optionIndex);
+      input.checked = assessmentState?.answers[question.id] === optionIndex;
+      input.addEventListener("change", () => {
+        if (!assessmentState || !input.checked) return;
+        assessmentState.answers[question.id] = optionIndex;
+        persistAssessmentAnswers();
+        updateAssessmentProgress();
+        const errorEl = $("#assessment-error");
+        errorEl.hidden = true;
+      });
+      const text = document.createElement("span");
+      text.textContent = option;
+      label.append(input, text);
+      fieldset.append(label);
+    });
+    wrap.append(fieldset);
+  });
+}
+
+function updateAssessmentProgress(): void {
+  if (!assessmentState) return;
+  const total = assessmentState.questions.length;
+  const answered = assessmentState.questions.filter(
+    (q) => typeof assessmentState?.answers[q.id] === "number",
+  ).length;
+  $("#assessment-progress").textContent = `${answered}/${total} dijawab`;
+}
+
+function updateAssessmentTimer(): void {
+  if (!assessmentState) return;
+  const remaining = Math.max(0, new Date(assessmentState.ends_at).getTime() - Date.now());
+  const totalSeconds = Math.ceil(remaining / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  const timer = $("#assessment-timer");
+  timer.textContent = `${minutes}:${seconds}`;
+  timer.classList.toggle("is-urgent", totalSeconds <= 60);
+}
+
+async function submitAssessment(auto: boolean): Promise<void> {
+  const state = assessmentState;
+  if (!state || state.submitting) return;
+  const total = state.questions.length;
+  const answered = state.questions.filter((q) => typeof state.answers[q.id] === "number").length;
+  const errorEl = $("#assessment-error");
+  if (!auto && answered < total) {
+    errorEl.hidden = false;
+    errorEl.textContent = `Jawab semua soal dulu (${answered}/${total} dijawab).`;
+    return;
+  }
+  state.submitting = true;
+  errorEl.hidden = true;
+  clearAssessmentTimer();
+  const btn = $("#assessment-submit") as HTMLButtonElement;
+  btn.disabled = true;
+  btn.textContent = auto ? "Waktu habis — mengumpulkan..." : "Mengumpulkan...";
+  try {
+    const data = await api<AssessmentCompleteResponse>("/auth/assessment/complete", {
+      method: "POST",
+      body: JSON.stringify({ assessment_id: state.id, answers: state.answers }),
+    });
+    localStorage.removeItem(assessmentStorageKey(state.id));
+    assessmentState = null;
+    setAssessmentLock(false);
+    applyUpdatedAuth(data.user, data.access_token);
+    renderAssessmentResult(data.result);
+  } catch (error) {
+    if (!assessmentState) return;
+    assessmentState.submitting = false;
+    btn.disabled = false;
+    btn.textContent = "Kumpulkan Jawaban";
+    const remaining = new Date(assessmentState.ends_at).getTime() - Date.now();
+    if (remaining > 0) startAssessmentTicker();
+    else updateAssessmentTimer();
+    const message = (error as Error).message;
+    if (/sudah selesai|tidak ditemukan/i.test(message)) {
+      assessmentState = null;
+      setAssessmentLock(false);
+      showToast(message, "error");
+      showPage("page-dashboard");
+      updateProgressDots(4);
+      await loadDashboard();
+      return;
+    }
+    errorEl.hidden = false;
+    errorEl.textContent = message;
+  }
+}
+
+function renderAssessmentResult(result: AssessmentResult): void {
+  $("#assessment-test").hidden = true;
+  $("#assessment-result").hidden = false;
+  $("#assessment-title").textContent = "Hasil Asesmen Level";
+  $("#assessment-target").textContent = levelLabel(result.target_level);
+  $("#assessment-result-score").textContent = String(result.score);
+  $("#assessment-result-score").classList.toggle("failed", !result.passed);
+  $("#assessment-result-chip").textContent = result.passed ? "Lolos" : "Belum cukup";
+  $("#assessment-result-verdict").textContent = result.expired
+    ? "Waktu habis sebelum jawaban dikumpulkan. Level tidak berubah."
+    : result.passed
+      ? `Lolos! Level kamu sekarang ${levelLabel(result.assigned_level)}.`
+      : `Skor ${result.score} belum mencapai target ${levelLabel(result.target_level)} (butuh ${result.target_score}). Level kamu sekarang ${levelLabel(result.assigned_level)}.`;
+  $("#assessment-result-note").textContent = `${result.correct}/${result.total} benar · skor ${result.score}/100 · target ${result.target_score}/100`;
+  $("#assessment-timer").textContent = "00:00";
+}
+
+async function resumeActiveAssessment(): Promise<boolean> {
+  try {
+    const data = await api<{
+      active: boolean;
+      assessment?: AssessmentSession;
+      expired?: boolean;
+      current_level?: string;
+    }>("/auth/assessment");
+    if (data.active && data.assessment) {
+      startAssessmentSession(data.assessment);
+      return true;
+    }
+    if (data.expired) {
+      showToast("Asesmen sebelumnya hangus karena waktu habis. Level tidak berubah.", "info");
+    }
+  } catch {
+    // No active assessment or endpoint unavailable: continue to dashboard.
+  }
+  return false;
+}
+
 function initReveal(): void {
   const panels = document.querySelectorAll<HTMLElement>(".reveal");
   if (!("IntersectionObserver" in window)) {
@@ -1718,6 +2678,12 @@ async function init(): Promise<void> {
   $("#level-menu-btn").addEventListener("click", () => openOverlay($("#level-overlay")));
   $("#level-next").addEventListener("click", handleLevelNext);
   $("#level-back").addEventListener("click", handleLevelBack);
+  const codeToggle = $("#code-learning-toggle") as HTMLInputElement;
+  codeToggle.checked = selectedCodeLearning;
+  codeToggle.addEventListener("change", () => {
+    selectedCodeLearning = codeToggle.checked;
+    localStorage.setItem("domain_code_learning", String(selectedCodeLearning));
+  });
 
   // Overlay dismissal: backdrop, close buttons, Escape.
   $$("[data-close-overlay]").forEach((el) => {
@@ -1785,8 +2751,68 @@ async function init(): Promise<void> {
     const c = activeConcept?.concept;
     if (c?.topic) void openLesson(c.track, c.topic);
   });
+
+  // Code practice + locked assessment + level reselection
+  $("#code-submit").addEventListener("click", () => void handleCodeSubmit());
+  $("#code-back").addEventListener("click", () => {
+    if (activeCodeTopic) void openLesson(activeCodeTopic.track_id, activeCodeTopic.id);
+    else showPage("page-dashboard");
+  });
+  $("#code-answer").addEventListener("input", () => {
+    if (!activeCodeTopic) return;
+    const value = ($("#code-answer") as HTMLTextAreaElement).value;
+    if (value.length <= 20000) localStorage.setItem(codeDraftKey(activeCodeTopic.id), value);
+  });
+  $("#menu-level-btn").addEventListener("click", openLevelChange);
+  $("#level-change-back").addEventListener("click", () => {
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    void loadDashboard();
+  });
+  $("#level-change-submit").addEventListener("click", () => void submitLevelChange());
+  $("#assessment-submit").addEventListener("click", () => void submitAssessment(false));
+  $("#assessment-done-btn").addEventListener("click", () => {
+    showPage("page-dashboard");
+    updateProgressDots(4);
+    void loadDashboard();
+  });
+  $("#menu-code-learning").addEventListener("change", async (e) => {
+    const checkbox = e.target as HTMLInputElement;
+    const desired = checkbox.checked;
+    try {
+      const updated = await api<ProfileResponse>("/auth/profile", {
+        method: "POST",
+        body: JSON.stringify({ code_learning: desired }),
+      });
+      applyUpdatedAuth(updated.user, updated.access_token);
+      selectedCodeLearning = desired;
+      showToast(
+        desired
+          ? "Belajar kode aktif: latihan kode wajib di topik non-AI."
+          : "Belajar kode nonaktif: alur cukup materi dan pemahaman.",
+        "success",
+      );
+      await loadDashboard();
+    } catch (error) {
+      checkbox.checked = !desired;
+      showToast(`Gagal menyimpan pilihan: ${(error as Error).message}`, "error");
+    }
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (!assessmentState) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+  window.addEventListener("popstate", () => {
+    if (!assessmentState) return;
+    try {
+      history.pushState({ domainAssessment: true }, "", location.href);
+    } catch {
+      // ignore
+    }
+  });
   $("#result-next-btn").addEventListener("click", () => {
-    if (lastOutcomeNext) openRecallProgress(lastOutcomeNext);
+    lastNextAction?.();
   });
   // Top-right hamburger menu (Akun / Pengaturan / Bantuan).
   const topbarMenu = $("#topbar-menu");
@@ -1846,13 +2872,19 @@ async function init(): Promise<void> {
     updateProgressDots(4);
   });
 
+  const savedCodePref = localStorage.getItem("domain_code_learning");
+  if (savedCodePref !== null) selectedCodeLearning = savedCodePref !== "false";
+  codeToggle.checked = selectedCodeLearning;
+
   // Check for existing session
   const hasSession = await loadSession();
   if (hasSession && currentUser) {
-    // User logged in, go to dashboard
-    showPage("page-dashboard");
-    updateProgressDots(4);
-    await loadDashboard();
+    // Resume a locked assessment first; otherwise open the dashboard.
+    if (!(await resumeActiveAssessment())) {
+      showPage("page-dashboard");
+      updateProgressDots(4);
+      await loadDashboard();
+    }
   } else {
     // Check if survey data exists in localStorage
     const savedTopics = localStorage.getItem("domain_selected_topics");

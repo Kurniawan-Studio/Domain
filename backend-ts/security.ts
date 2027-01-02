@@ -237,6 +237,7 @@ export function publicUser(row: Record<string, any>): Record<string, unknown> {
     email: row.email,
     level: row.level,
     topics: Array.isArray(row.topics) ? row.topics : [],
+    code_learning: row.code_learning !== false,
   };
 }
 

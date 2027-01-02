@@ -5,10 +5,10 @@ Tiga bahasa, satu deployment, satu database:
 | Layer | Bahasa / Runtime | Tanggung jawab |
 |-------|------------------|----------------|
 | Frontend | TypeScript + Vite (Vercel) | PWA pembelajaran, dashboard, recall, peta jalur |
-| Core Learning Engine | Rust (Axum + SQLx, Vercel Serverless) | Active Recall grading, SM-2 spaced repetition, review queue, knowledge graph, analytics, 82 topik lintas 2 jalur |
-| Auth & Platform API | TypeScript/Node.js (Vercel Serverless + `pg`) | Register/login, JWT HS256, refresh-token rotation, session management, profile, password change, admin analytics |
+| Core Learning Engine | Rust (Axum + SQLx, Vercel Serverless) | Active Recall + latihan kode, SM-2 spaced repetition, review queue, knowledge graph, analytics, 218 topik lintas 4 jalur |
+| Auth & Platform API | TypeScript/Node.js (Vercel Serverless + `pg`) | Register/login, JWT HS256, refresh-token rotation, session management, profile, asesmen level 10 menit, reset password via email, admin analytics |
 | AI Learning Coach | Python (Vercel Serverless, stdlib) | Semantic coaching (formatif), learning readiness, rekomendasi, rencana belajar 7 hari |
-| Database | Neon PostgreSQL | 6 tabel bersama; migrasi idempoten |
+| Database | Neon PostgreSQL | 14+ tabel bersama; migrasi idempoten |
 
 **Tidak perlu Termux, Koyeb, Render, Docker, kartu kredit, atau layanan berbayar.** Semua berjalan di **Vercel + Neon** dari repo GitHub. Laravel, C#, Go, dan layanan lain sudah dihapus.
 
@@ -34,17 +34,19 @@ JWT HS256 diterbitkan TypeScript, diverifikasi Rust + Python dengan JWT_SECRET y
 ## Fitur
 
 ### Rust Core
-- Keyword grading deterministik (0–100, lulus ≥ 60), state `not_started → introduced → practicing → tentative → mastered → needs_review`
+- Keyword grading deterministik (0–100, lulus ≥ 95), state `not_started → introduced → practicing → tentative → mastered → needs_review`
 - SM-2 lengkap: `interval_minutes`, `ease_factor`, `repetitions`, `last_reviewed`, `quality`
 - Antrean review: `GET /reviews/due`, `GET /reviews/upcoming`
 - Knowledge graph + jalur prasyarat: `GET /graph`, `GET /graph/path?target=...`
 - Analytics: mastery, pass rate, rata-rata skor, streak, konsep lemah, aktivitas 14 hari
-- 2 jalur (Web Developer & Frontend Developer, 82 topik) dengan progressive gating
+- 4 jalur (Web 42, Frontend 40, Backend 76, AI Engineer 60 = 218 topik) sesuai roadmap pengguna, dengan progressive gating
 - Hardening: rate limit, security headers, body limit 64 KB, timeout, verifikasi JWT HS256 (menolak `alg: none`)
 
 ### TypeScript Auth & Platform
 - Register, login (scrypt), refresh rotation 30 hari (transaksional, `FOR UPDATE`), logout, `me`
-- Sessions list + revoke session, ganti password, update profil/level/topik (onboarding)
+- Sessions list + revoke session, ganti password, update profil/topik/preferensi kode, guard level naik hanya lewat asesmen
+- Asesmen level 10 menit (16 soal IQ-style, kunci jawaban hanya di server, satu asesmen aktif per user, layar terkunci, auto-submit saat waktu habis)
+- Forgot/reset password via email dengan kode 32 karakter (Brevo/Resend), token disimpan sebagai hash dan single-use
 - JWT akses 15 menit, JWT diverifikasi Rust & Python
 - Admin platform (`ADMIN_EMAILS`): ringkasan pengguna/learning, distribusi state, top concepts, tren 14 hari, daftar & detail pengguna
 - Validasi input ketat, error generik di production, timing-safe password check, batasi 5 refresh token aktif per pengguna
@@ -60,7 +62,10 @@ JWT HS256 diterbitkan TypeScript, diverifikasi Rust + Python dengan JWT_SECRET y
 - Verifikasi Bearer JWT HS256 jika `JWT_SECRET` diset
 
 ### Frontend
-- Onboarding survei → tersimpan ke profil + goal
+- Onboarding survei → tersimpan ke profil + goal; memilih level di atas Pemula saat daftar langsung membuka asesmen 10 menit
+- Alur belajar linier: materi → Active Recall → latihan kode (bila aktif); tanpa pilihan materi-vs-jawaban
+- Menu akun: Ganti Level, toggle Belajar Kode, batalkan jalur tanpa menghapus progres
+- Dashboard: progres bab inti 3 bulan vs expert, langkah berikutnya yang kontekstual, peta jalur dengan panduan & sumber
 - Dashboard: statistik, streak, jalur, peta materi, staged concepts, Active Recall, antrean tinjauan, AI Coach, rencana 7 hari
 - Refresh token otomatis saat access token kedaluwarsa, retry request sekali
 
@@ -77,6 +82,11 @@ GET    /api/v1/auth/sessions
 POST   /api/v1/auth/revoke_session
 POST   /api/v1/auth/change_password
 POST   /api/v1/auth/profile
+GET    /api/v1/auth/assessment
+POST   /api/v1/auth/assessment/start
+POST   /api/v1/auth/assessment/complete
+POST   /api/v1/auth/forgot_password
+POST   /api/v1/auth/reset_password
 GET    /api/v1/auth/verify
 
 GET    /api/v1/ai/health
@@ -92,6 +102,7 @@ GET    /api/v1/tracks
 GET    /api/v1/tracks/{track}
 POST   /api/v1/tracks/{track}/select
 GET    /api/v1/tracks/{track}/topics/{topic}
+POST   /api/v1/tracks/{track}/topics/{topic}/code-attempts
 GET    /api/v1/concepts
 GET    /api/v1/concepts/{id}
 POST   /api/v1/concepts/{id}/introduce
@@ -121,8 +132,9 @@ Jika `JWT_SECRET` kosong di production, auth TypeScript menolak menerbitkan toke
 
 ## Deploy (100% Gratis, Tanpa Kartu)
 
-1. **Neon** — buka SQL Editor, jalankan `migrations/000000_all_tables.sql` (atau biarkan Rust menjalankan migrasi otomatis saat request pertama). Jika database lama sudah ada, jalankan juga `migrations/000001_sm2_columns.sql` (kolom SM-2) dan `migrations/000002_auth_rate_limits.sql` (throttle login). Keduanya idempoten.
+1. **Neon** — buka SQL Editor, jalankan berurutan file di `migrations/` (`000000_all_tables.sql` sampai `000006_level_assessment.sql`). Semua migrasi idempoten dan tidak mengaktifkan migrasi otomatis saat cold start.
 2. **Vercel** — import repo GitHub ini. Framework: Vite. Tambahkan env `DATABASE_URL`, `JWT_SECRET` (wajib ≥ 32 karakter di production/preview), opsional `ADMIN_EMAILS`.
+   Untuk database lama, jalankan juga `migrations/000003_topic_views.sql`, `migrations/000004_password_reset.sql`, `migrations/000005_code_practice.sql`, dan `migrations/000006_level_assessment.sql` (semua idempoten).
 3. **Deploy** — Vercel otomatis mendeteksi frontend Vite, fungsi Rust (`api/*.rs`), TypeScript (`api/*.ts`), dan Python (`api/*.py` + `backend_py/`).
 4. Buka domain Vercel, daftar akun, selesai.
 

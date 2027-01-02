@@ -41,6 +41,7 @@
                 </div>
               </div>
               <div class="menu-row"><span class="k">Level</span><span id="menu-user-level">—</span></div>
+              <button type="button" class="btn btn-quiet btn-block" id="menu-level-btn" style="margin-top: 8px;">Ganti Level</button>
               <button type="button" class="btn btn-quiet btn-block" id="menu-logout-btn" style="margin-top: 8px;">Keluar</button>
             </section>
             <section class="menu-section">
@@ -48,16 +49,28 @@
               <div class="menu-row"><span class="k">Jalur aktif</span><span id="menu-track-value">Belum dipilih</span></div>
               <button type="button" class="btn btn-quiet btn-block danger-btn" id="menu-cancel-track-btn" style="margin-top: 8px;" hidden>Batalkan Jalur</button>
               <div class="menu-row"><span class="k">Topik diminati</span><span id="menu-topics-value" style="text-align: right;">—</span></div>
+              <label class="menu-toggle" for="menu-code-learning">
+                <input type="checkbox" id="menu-code-learning" checked />
+                <span><strong>Belajar kode</strong><small>Latihan kode wajib di semua topik kecuali topik kolaborasi AI.</small></span>
+              </label>
             </section>
             <section class="menu-section">
               <h3>Bantuan</h3>
               <details>
                 <summary>Bagaimana cara belajarnya?</summary>
-                <p>Pilih jalur, buka topik yang terbuka di peta, baca materinya, lalu jawab latihan Active Recall dengan kata-katamu sendiri.</p>
+                <p>Setiap topik punya alur wajib: baca materi, buktikan pemahaman dengan Active Recall (skor minimal 95), lalu kerjakan latihan kode bila Belajar Kode aktif dan topiknya bukan kolaborasi AI.</p>
+              </details>
+              <details>
+                <summary>Apa beda fase Jago 3 Bulan dan Expert?</summary>
+                <p>Bab inti (Jago 3 Bulan) disusun agar kamu siap kerja dalam sekitar 3 bulan. Bab lanjutan (Expert Bertahun-tahun) adalah jalur penguasaan jangka panjang dan tetap harus dituntaskan untuk menyelesaikan jalur.</p>
               </details>
               <details>
                 <summary>Kenapa topik berikutnya terkunci?</summary>
-                <p>Topik terbuka bertahap. Selesaikan (loloskan) latihan topik sebelumnya agar materi berikutnya terbuka otomatis.</p>
+                <p>Topik terbuka bertahap mengikuti urutan roadmap. Tuntaskan seluruh bagian topik sebelumnya (pemahaman dan latihan kode bila aktif) agar topik berikutnya terbuka.</p>
+              </details>
+              <details>
+                <summary>Bagaimana cara naik level?</summary>
+                <p>Level adalah penempatan kognitif. Pilih Ganti Level untuk asesmen 10 menit. Layar asesmen terkunci: kamu tidak bisa keluar sampai menjawab semua soal atau waktu habis.</p>
               </details>
               <details>
                 <summary>Apa itu tinjauan spaced repetition?</summary>
@@ -137,7 +150,7 @@
           </div>
 
           <p class="hint" style="margin-bottom: 10px; text-align: center;">
-            Menentukan titik mulai jalur belajarmu.
+            Ini penempatan kognitif, bukan nilai materi. Level di atas Pemula wajib asesmen 10 menit setelah akun dibuat.
           </p>
 
           <button type="button" class="menu-trigger" id="level-menu-btn" aria-haspopup="dialog" aria-controls="level-overlay">
@@ -145,6 +158,13 @@
             <span class="menu-count" id="level-menu-count" hidden>✓</span>
           </button>
           <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih — ketuk tombol menu untuk memilih.</p>
+          <label class="toggle-card" for="code-learning-toggle">
+            <input type="checkbox" id="code-learning-toggle" checked />
+            <span>
+              <strong>Belajar kode</strong>
+              <small>Aktif: setiap topik non-AI punya latihan kode wajib. Nonaktif: cukup materi dan pemahaman.</small>
+            </span>
+          </label>
           <button type="button" class="btn btn-quiet" id="level-back" style="margin-top: 16px;">← Kembali</button>
 
           <!-- Overlay menu tingkat -->
@@ -332,8 +352,9 @@
               <span class="hint" id="step-label">—</span>
             </div>
             <p class="hint">
-              Pahami dulu materinya, baru jawab soalnya. Skor minimal <strong>95</strong> untuk bisa
-              lanjut; dua jawaban lolos membuat statusmu <strong>Menguasai</strong>.
+              Alur wajib tiap topik: materi → pemahaman (skor minimal <strong>95</strong>) → latihan kode
+              (jika Belajar Kode aktif dan topik bukan kolaborasi AI). Fase <strong>Jago 3 Bulan</strong>
+              menuntaskan bab inti; fase <strong>Expert Bertahun-tahun</strong> melanjutkan penguasaan jangka panjang.
             </p>
             <ol id="concept-list" class="concept-list">
               <li class="hint">Memuat langkahmu…</li>
@@ -397,10 +418,75 @@
               <span class="hint" id="lesson-chapter"></span>
               <button type="button" class="mini-btn" id="lesson-back">← Ringkasan</button>
             </div>
+            <div id="lesson-meta" class="lesson-meta"></div>
+            <ol id="lesson-steps" class="flow-steps"></ol>
+            <div id="lesson-guide" class="lesson-guide"></div>
             <p id="lesson-brief" class="lesson-brief"></p>
             <p class="label" style="margin-bottom: 6px">Yang akan dipelajari di topik ini</p>
             <ul id="lesson-points" class="lesson-points"></ul>
+            <div id="lesson-sources" class="lesson-sources"></div>
             <div id="lesson-action" style="margin-top: 14px"></div>
+          </section>
+
+          <section class="panel reveal hidden" id="page-code" aria-labelledby="code-title" hidden>
+            <div class="row between">
+              <h2 id="code-title">Latihan Kode</h2>
+              <button type="button" class="mini-btn" id="code-back">← Kembali ke Materi</button>
+            </div>
+            <ol id="code-steps" class="flow-steps"></ol>
+            <div id="code-meta" class="lesson-meta"></div>
+            <p id="code-prompt" class="lesson-brief"></p>
+            <details id="code-hints" class="code-hints">
+              <summary>Petunjuk pengerjaan</summary>
+              <ul id="code-hints-list"></ul>
+            </details>
+            <label class="label" for="code-answer">Tulis kode di sini</label>
+            <textarea id="code-answer" class="code-editor" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Tulis kode yang lengkap dan bisa dibaca…"></textarea>
+            <p id="code-error" class="error" role="alert" hidden></p>
+            <button type="button" class="btn btn-block" id="code-submit">Periksa Kode</button>
+            <div id="code-result" class="code-result" hidden></div>
+          </section>
+
+          <section class="panel reveal hidden" id="page-level-change" aria-labelledby="level-change-title" hidden>
+            <div class="row between">
+              <h1 class="page-heading" id="level-change-title">Pilih Ulang Level</h1>
+              <button type="button" class="mini-btn" id="level-change-back">← Dashboard</button>
+            </div>
+            <p class="hint">Level adalah penempatan kognitif seperti IQ, bukan status penyelesaian materi. Menurunkan atau menyamakan level bisa langsung; menaikkan level wajib asesmen 10 menit yang tidak bisa ditinggalkan.</p>
+            <p class="hint">Level sekarang: <strong id="level-change-current">—</strong></p>
+            <div id="level-change-grid" class="choice-grid"></div>
+            <p id="level-change-error" class="error" role="alert" hidden></p>
+            <button type="button" class="btn btn-block" id="level-change-submit" disabled>Lanjutkan</button>
+          </section>
+
+          <section class="panel reveal hidden assessment-panel" id="page-assessment" aria-labelledby="assessment-title" hidden>
+            <div class="assessment-head">
+              <span class="eyebrow">Asesmen Level · Layar Terkunci</span>
+              <h1 id="assessment-title">Asesmen 10 Menit</h1>
+              <div class="assessment-timer-row">
+                <span>Target: <strong id="assessment-target">—</strong></span>
+                <span class="assessment-timer" id="assessment-timer">10:00</span>
+              </div>
+              <p class="hint">Kamu tidak bisa keluar dari layar ini sampai jawaban dikumpulkan atau waktu habis. Timer berjalan di server.</p>
+            </div>
+            <div id="assessment-test">
+              <div class="row between">
+                <span class="hint" id="assessment-progress">0/16 dijawab</span>
+                <span class="hint">Penempatan kognitif, bukan nilai materi</span>
+              </div>
+              <div id="assessment-questions" class="assessment-questions"></div>
+              <p id="assessment-error" class="error" role="alert" hidden></p>
+              <button type="button" class="btn btn-block" id="assessment-submit">Kumpulkan Jawaban</button>
+            </div>
+            <div id="assessment-result" hidden>
+              <div class="result-score-row">
+                <span class="result-score" id="assessment-result-score">0</span>
+                <span class="chip" id="assessment-result-chip">—</span>
+              </div>
+              <p id="assessment-result-verdict" class="lesson-brief"></p>
+              <p id="assessment-result-note" class="hint"></p>
+              <button type="button" class="btn btn-block" id="assessment-done-btn">Lanjut ke Dashboard</button>
+            </div>
           </section>
 
           <section class="panel reveal hidden" id="page-recall" aria-labelledby="recall-title" hidden>

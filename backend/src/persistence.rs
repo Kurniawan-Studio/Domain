@@ -1,4 +1,4 @@
-use crate::domain::{AttemptRecord, ConceptProgress};
+use crate::domain::{AttemptRecord, CodeProgress, ConceptProgress};
 use crate::learning::EngineError;
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Row};
@@ -230,7 +230,7 @@ impl PostgresRepo {
             .bind(attempt.answer.clone())
             .bind(attempt.score as i32)
             .bind(attempt.passed)
-            .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(|| Utc::now()))
+            .bind(epoch_to_datetime(attempt.evaluated_at).unwrap_or_else(Utc::now))
             .execute(&self.pool)
             .await
             .map_err(EngineError::from)?;
@@ -362,6 +362,87 @@ impl PostgresRepo {
         .await
         .map_err(EngineError::from)?;
         Ok(rows)
+    }
+
+    // Code learning preference + code practice progress
+    pub async fn get_code_learning(&self, user_id: Uuid) -> Result<bool, EngineError> {
+        let value =
+            sqlx::query_scalar::<_, Option<bool>>("SELECT code_learning FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(EngineError::from)?;
+        Ok(value.flatten().unwrap_or(true))
+    }
+
+    pub async fn list_code_progress(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<CodeProgress>, EngineError> {
+        let rows = sqlx::query_as::<_, CodeProgress>(
+            r#"SELECT topic_id, attempts, passes, best_score, passed
+               FROM user_code_progress WHERE user_id = $1"#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(EngineError::from)?;
+        Ok(rows)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn record_code_attempt(
+        &self,
+        user_id: Uuid,
+        topic_id: &str,
+        language: &str,
+        code: &str,
+        score: u32,
+        passed: bool,
+        missing: &[String],
+    ) -> Result<CodeProgress, EngineError> {
+        let mut tx = self.pool.begin().await.map_err(EngineError::from)?;
+        let progress = sqlx::query_as::<_, CodeProgress>(
+            r#"INSERT INTO user_code_progress
+                   (user_id, topic_id, attempts, passes, best_score, passed, last_submitted_at)
+               VALUES ($1, $2, 1, $3, $4, $5, NOW())
+               ON CONFLICT (user_id, topic_id) DO UPDATE SET
+                   attempts = user_code_progress.attempts + 1,
+                   passes = user_code_progress.passes + EXCLUDED.passes,
+                   best_score = GREATEST(user_code_progress.best_score, EXCLUDED.best_score),
+                   passed = user_code_progress.passed OR EXCLUDED.passed,
+                   last_submitted_at = NOW(),
+                   updated_at = NOW()
+               RETURNING topic_id, attempts, passes, best_score, passed"#,
+        )
+        .bind(user_id)
+        .bind(topic_id)
+        .bind(if passed { 1_i32 } else { 0_i32 })
+        .bind(score as i32)
+        .bind(passed)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(EngineError::from)?;
+
+        let missing_json = serde_json::to_value(missing).unwrap_or_else(|_| serde_json::json!([]));
+        sqlx::query(
+            r#"INSERT INTO user_code_attempts
+                   (user_id, topic_id, language, code, score, passed, missing_elements)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+        )
+        .bind(user_id)
+        .bind(topic_id)
+        .bind(language)
+        .bind(code)
+        .bind(score as i32)
+        .bind(passed)
+        .bind(missing_json)
+        .execute(&mut *tx)
+        .await
+        .map_err(EngineError::from)?;
+
+        tx.commit().await.map_err(EngineError::from)?;
+        Ok(progress)
     }
 }
 

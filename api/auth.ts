@@ -36,11 +36,21 @@ import {
   validateName,
   validatePassword,
   validateTopics,
+  type Level,
 } from '../backend-ts/validation.js';
+import {
+  ASSESSMENT_DURATION_MS,
+  LEVEL_RANK,
+  QUESTION_SET_VERSION,
+  gradeAssessment,
+  levelAtRank,
+  normalizeAssessmentAnswers,
+  questionsForClient,
+} from '../backend-ts/level-assessment.js';
 
 declare const console: { error: (...args: unknown[]) => void };
 
-const USER_COLUMNS = `id, name, email, password_hash, level, topics, last_login_at, created_at, updated_at`;
+const USER_COLUMNS = `id, name, email, password_hash, level, topics, code_learning, last_login_at, created_at, updated_at`;
 
 async function findUserByEmail(email: string) {
   const result = await getPool().query(
@@ -362,6 +372,8 @@ async function handleProfile(req: RequestLike, res: ResponseLike, method: string
 
   const current = await findUserById(userId);
   if (!current) return json(res, 401, { error: 'Pengguna tidak ditemukan' });
+  const currentLevelParsed = validateLevel(current.level);
+  const currentLevel: Level = currentLevelParsed.ok ? currentLevelParsed.value : 'beginner';
 
   let name = String(current.name);
   if (body.name !== undefined) {
@@ -370,10 +382,15 @@ async function handleProfile(req: RequestLike, res: ResponseLike, method: string
     name = parsed.value;
   }
 
-  let level = String(current.level);
+  let level: Level = currentLevel;
   if (body.level !== undefined) {
     const parsed = validateLevel(body.level);
     if (!parsed.ok) return json(res, 422, { error: parsed.error });
+    if (LEVEL_RANK[parsed.value] > LEVEL_RANK[currentLevel]) {
+      return json(res, 403, {
+        error: 'Naik level harus lewat asesmen 10 menit. Pilih Ganti Level untuk memulai asesmen.',
+      });
+    }
     level = parsed.value;
   }
 
@@ -384,12 +401,20 @@ async function handleProfile(req: RequestLike, res: ResponseLike, method: string
     topics = parsed.value;
   }
 
+  let codeLearning = current.code_learning !== false;
+  if (body.code_learning !== undefined) {
+    if (typeof body.code_learning !== 'boolean') {
+      return json(res, 422, { error: 'Pilihan belajar kode harus boolean' });
+    }
+    codeLearning = body.code_learning;
+  }
+
   const updated = await getPool().query(
     `UPDATE users
-        SET name = $2, level = $3, topics = $4::jsonb, updated_at = NOW()
+        SET name = $2, level = $3, topics = $4::jsonb, code_learning = $5, updated_at = NOW()
       WHERE id = $1
       RETURNING ${USER_COLUMNS}`,
-    [userId, name, level, JSON.stringify(topics)],
+    [userId, name, level, JSON.stringify(topics), codeLearning],
   );
   const user = updated.rows[0];
   return json(res, 200, {
@@ -572,6 +597,258 @@ async function handleResetPassword(req: RequestLike, res: ResponseLike, method: 
   }
 }
 
+function assessmentPayload(row: Record<string, any>): Record<string, unknown> {
+  const target = validateLevel(row.target_level);
+  return {
+    id: String(row.id),
+    target_level: target.ok ? target.value : 'beginner',
+    started_at: new Date(row.started_at).toISOString(),
+    ends_at: new Date(row.ends_at).toISOString(),
+    questions: questionsForClient(),
+  };
+}
+
+async function handleAssessmentStatus(
+  req: RequestLike,
+  res: ResponseLike,
+  method: string,
+): Promise<void> {
+  if (method !== 'GET') return methodNotAllowed(res);
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  const user = await findUserById(userId);
+  if (!user) return json(res, 401, { error: 'Pengguna tidak ditemukan' });
+
+  const pool = getPool();
+  const found = await pool.query(
+    `SELECT id, target_level, started_at, ends_at
+       FROM level_assessments
+      WHERE user_id = $1 AND completed_at IS NULL
+      ORDER BY started_at DESC
+      LIMIT 1`,
+    [userId],
+  );
+  const row = found.rows[0];
+  if (!row) {
+    return json(res, 200, { active: false, current_level: user.level });
+  }
+  if (new Date(row.ends_at).getTime() <= Date.now()) {
+    await pool.query(
+      `UPDATE level_assessments
+          SET completed_at = NOW(), passed = FALSE, score = 0, granted_level = $2
+        WHERE id = $1 AND completed_at IS NULL`,
+      [row.id, user.level],
+    );
+    return json(res, 200, { active: false, expired: true, current_level: user.level });
+  }
+  return json(res, 200, {
+    active: true,
+    current_level: user.level,
+    assessment: assessmentPayload(row),
+  });
+}
+
+async function handleAssessmentStart(
+  req: RequestLike,
+  res: ResponseLike,
+  method: string,
+): Promise<void> {
+  if (method !== 'POST') return methodNotAllowed(res);
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'assessment-start',
+      limit: 10,
+      windowSeconds: 3600,
+      subject: userId,
+    }))
+  ) {
+    return;
+  }
+  const body = parseBody(req);
+  const target = validateLevel(body.target_level);
+  if (!target.ok) return json(res, 422, { error: target.error });
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const userResult = await client.query(
+      `SELECT id, level FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const userRow = userResult.rows[0];
+    if (!userRow) {
+      await client.query('ROLLBACK');
+      return json(res, 401, { error: 'Pengguna tidak ditemukan' });
+    }
+    const parsedCurrent = validateLevel(userRow.level);
+    const current: Level = parsedCurrent.ok ? parsedCurrent.value : 'beginner';
+    if (LEVEL_RANK[target.value] <= LEVEL_RANK[current]) {
+      await client.query('ROLLBACK');
+      return json(res, 422, {
+        error: 'Level yang dipilih tidak lebih tinggi dari levelmu sekarang, jadi tidak perlu asesmen.',
+      });
+    }
+
+    // Expire any abandoned attempt before checking for a live one.
+    await client.query(
+      `UPDATE level_assessments
+          SET completed_at = NOW(), passed = FALSE, score = 0, granted_level = $2
+        WHERE user_id = $1 AND completed_at IS NULL AND ends_at <= NOW()`,
+      [userId, current],
+    );
+    const existing = await client.query(
+      `SELECT id, target_level, started_at, ends_at
+         FROM level_assessments
+        WHERE user_id = $1 AND completed_at IS NULL
+        LIMIT 1
+        FOR UPDATE`,
+      [userId],
+    );
+    if (existing.rows[0]) {
+      await client.query('COMMIT');
+      return json(res, 200, {
+        resumed: true,
+        current_level: current,
+        assessment: assessmentPayload(existing.rows[0]),
+      });
+    }
+
+    const endsAt = new Date(Date.now() + ASSESSMENT_DURATION_MS).toISOString();
+    const inserted = await client.query(
+      `INSERT INTO level_assessments
+           (user_id, target_level, question_set_version, started_at, ends_at)
+       VALUES ($1, $2, $3, NOW(), $4::timestamptz)
+       RETURNING id, target_level, started_at, ends_at`,
+      [userId, target.value, QUESTION_SET_VERSION, endsAt],
+    );
+    await client.query('COMMIT');
+    return json(res, 201, {
+      resumed: false,
+      current_level: current,
+      assessment: assessmentPayload(inserted.rows[0]),
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAssessmentComplete(
+  req: RequestLike,
+  res: ResponseLike,
+  method: string,
+): Promise<void> {
+  if (method !== 'POST') return methodNotAllowed(res);
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  if (
+    !(await enforceRateLimit(req, res, {
+      bucket: 'assessment-complete',
+      limit: 30,
+      windowSeconds: 900,
+      subject: userId,
+    }))
+  ) {
+    return;
+  }
+  const body = parseBody(req);
+  const assessmentId = String(body.assessment_id ?? '').trim();
+  if (!isUuid(assessmentId)) {
+    return json(res, 422, { error: 'ID asesmen tidak valid' });
+  }
+  const answers = normalizeAssessmentAnswers(body.answers);
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Lock the user before the assessment, matching assessment_start, so a
+    // concurrent start/complete pair cannot deadlock.
+    const userResult = await client.query(
+      `SELECT ${USER_COLUMNS} FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const userRow = userResult.rows[0];
+    if (!userRow) {
+      await client.query('ROLLBACK');
+      return json(res, 401, { error: 'Pengguna tidak ditemukan' });
+    }
+    const found = await client.query(
+      `SELECT id, target_level, started_at, ends_at, completed_at
+         FROM level_assessments
+        WHERE id = $1 AND user_id = $2
+        FOR UPDATE`,
+      [assessmentId, userId],
+    );
+    const row = found.rows[0];
+    if (!row) {
+      await client.query('ROLLBACK');
+      return json(res, 404, { error: 'Asesmen tidak ditemukan' });
+    }
+    if (row.completed_at) {
+      await client.query('ROLLBACK');
+      return json(res, 409, { error: 'Asesmen ini sudah selesai' });
+    }
+    const parsedCurrent = validateLevel(userRow.level);
+    const current: Level = parsedCurrent.ok ? parsedCurrent.value : 'beginner';
+    const parsedTarget = validateLevel(row.target_level);
+    const target: Level = parsedTarget.ok ? parsedTarget.value : 'advanced';
+    const expired = new Date(row.ends_at).getTime() < Date.now();
+    const graded = gradeAssessment(answers, target);
+    let assigned: Level = current;
+    let passed = false;
+    if (!expired) {
+      passed = graded.passed;
+      assigned = levelAtRank(
+        Math.max(LEVEL_RANK[current], LEVEL_RANK[graded.assigned_level]),
+      );
+    }
+
+    await client.query(
+      `UPDATE level_assessments
+          SET answers = $2::jsonb,
+              completed_at = NOW(),
+              score = $3,
+              passed = $4,
+              granted_level = $5
+        WHERE id = $1`,
+      [assessmentId, JSON.stringify(answers), graded.score, passed, assigned],
+    );
+    let user = userRow;
+    if (!expired && assigned !== current) {
+      const updated = await client.query(
+        `UPDATE users SET level = $2, updated_at = NOW()
+          WHERE id = $1
+          RETURNING ${USER_COLUMNS}`,
+        [userId, assigned],
+      );
+      user = updated.rows[0];
+    }
+    await client.query('COMMIT');
+
+    return json(res, 200, {
+      result: {
+        ...graded,
+        passed,
+        assigned_level: assigned,
+        expired,
+      },
+      user: publicUser(user),
+      access_token: signJwt(String(user.id), signedClaims(user)),
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function handleVerify(req: RequestLike, res: ResponseLike, method: string): Promise<void> {
   if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res);
   const token = bearerToken(req);
@@ -607,6 +884,12 @@ export default async function handler(req: RequestLike, res: ResponseLike): Prom
         return await handleResetPassword(req, res, method);
       case 'profile':
         return await handleProfile(req, res, method);
+      case 'assessment':
+        return await handleAssessmentStatus(req, res, method);
+      case 'assessment_start':
+        return await handleAssessmentStart(req, res, method);
+      case 'assessment_complete':
+        return await handleAssessmentComplete(req, res, method);
       case 'verify':
         return await handleVerify(req, res, method);
       default:

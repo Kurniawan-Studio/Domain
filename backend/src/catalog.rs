@@ -29,6 +29,9 @@ pub struct TrackDef {
     pub id: &'static str,
     pub title: &'static str,
     pub subtitle: &'static str,
+    /// Chapters 1..=core_chapters are the 3-month job-ready core.
+    /// The remaining chapters are the long-term expert path.
+    pub core_chapters: u8,
     pub chapters: &'static [ChapterDef],
 }
 
@@ -67,7 +70,8 @@ const fn ch(
 pub const WEB_TRACK: TrackDef = TrackDef {
     id: "web",
     title: "Web Developer Mastery",
-    subtitle: "Peta lengkap dari dasar hingga arsitek sistem",
+    subtitle: "Roadmap Web: jago 3 bulan, lalu expert bertahun-tahun",
+    core_chapters: 5,
     chapters: &[
         ch(
             "web-fundamental",
@@ -433,7 +437,8 @@ pub const WEB_TRACK: TrackDef = TrackDef {
 pub const FRONTEND_TRACK: TrackDef = TrackDef {
     id: "frontend",
     title: "Frontend Developer Mastery",
-    subtitle: "Peta lengkap dari dasar hingga arsitek frontend",
+    subtitle: "Roadmap Frontend: jago 3 bulan, lalu expert bertahun-tahun",
+    core_chapters: 5,
     chapters: &[
         ch(
             "fe-core",
@@ -785,7 +790,8 @@ pub const FRONTEND_TRACK: TrackDef = TrackDef {
 pub const BACKEND_TRACK: TrackDef = TrackDef {
     id: "backend",
     title: "Backend Developer Mastery",
-    subtitle: "Complete learning pathway: beginner to master",
+    subtitle: "Roadmap Backend: fondasi → aplikasi → arsitektur → master",
+    core_chapters: 10,
     chapters: &[
         ch(
             "be-internet-networking",
@@ -1536,7 +1542,8 @@ pub const BACKEND_TRACK: TrackDef = TrackDef {
 pub const AI_TRACK: TrackDef = TrackDef {
     id: "ai-engineering",
     title: "AI Engineer Mastery",
-    subtitle: "Complete learning pathway: beginner to advanced master level",
+    subtitle: "Roadmap AI Engineer: fondasi → generative AI → production → LLMOps",
+    core_chapters: 7,
     chapters: &[
         ch(
             "ai-programming-math",
@@ -2166,6 +2173,473 @@ pub fn find_topic(
     None
 }
 
+/// Phase of a chapter in the roadmap: `core` is the 3-month job-ready path,
+/// `expert` is the long-term mastery path.
+pub fn chapter_phase(track: &TrackDef, chapter_idx: usize) -> &'static str {
+    if chapter_idx < track.core_chapters as usize {
+        "core"
+    } else {
+        "expert"
+    }
+}
+
+pub fn phase_label(phase: &str) -> &'static str {
+    match phase {
+        "core" => "Jago 3 Bulan",
+        _ => "Expert Bertahun-tahun",
+    }
+}
+
+/// True for topics whose job is working together with AI. Code practice is
+/// intentionally omitted for these lessons; comprehension recall remains.
+pub fn is_ai_collaboration(track_id: &str, topic_id: &str) -> bool {
+    track_id == "ai-engineering" || topic_id.starts_with("web-ai-") || topic_id == "fe-mod-ai"
+}
+
+/// Research-backed context for each roadmap chapter: why it matters on the
+/// job, the mental model to keep, and how it connects to the next chapter.
+pub fn chapter_guide(chapter_id: &str) -> &'static str {
+    match chapter_id {
+        "web-fundamental" => {
+            "Fondasi web: browser, HTTP, HTML, CSS, JavaScript, TypeScript, dan Git. Kuasai cara request sampai render bekerja, karena semua debugging frontend maupun backend berpijak pada model ini. Target 3 bulan: mampu membangun dan merilis halaman statis yang rapi, responsif, dan bisa dilacak dengan Git."
+        }
+        "web-frontend-lanjut" => {
+            "Naik dari halaman statis ke aplikasi: React/Next.js, Tailwind, aksesibilitas, state, Core Web Vitals, dan PWA. Fokus pada pola komponen, data fetching, dan performa yang terukur. Kesalahan umum: menumpuk library sebelum paham alur render dan state."
+        }
+        "web-backend" => {
+            "Server, API, autentikasi, real-time, dan layanan terpisah. Pelajari kontrak HTTP, status code, validasi input, serta kapan memilih REST, GraphQL, gRPC, WebSocket, atau message queue. Keamanan auth dan idempotensi adalah kebiasaan harian, bukan tambahan belakangan."
+        }
+        "web-database" => {
+            "Model data, SQL, NoSQL, cache, ORM, dan scaling. Mulai dari skema yang benar dan query yang terukur dengan EXPLAIN; baru tambahkan cache atau sharding ketika ada bukti bottleneck. Ingat: index mempercepat baca tetapi membebani tulis, dan cache selalu butuh strategi invalidasi."
+        }
+        "web-devops" => {
+            "Linux, container, CI/CD, cloud, reverse proxy, dan observability. Developer yang matang bisa membaca log, memahami pipeline deploy, dan menjaga aplikasi tetap bisa dioperasikan. Ini penutup jalur 3 bulan: kamu siap mengirim perubahan kecil ke production dengan aman."
+        }
+        "web-security" => {
+            "OWASP Top 10, XSS/CSRF/SQLi, TLS/CORS, serta testing unit, integrasi, dan E2E. Keamanan dan testing adalah pasangan: uji alur berisiko sebelum user menemukannya. Fase expert ini memperdalam cara berpikir threat modeling dan bukti kualitas."
+        }
+        "web-architecture" => {
+            "Distributed systems, load balancing, CDN, caching, high availability, dan event-driven architecture. Fokus pada trade-off: konsistensi vs ketersediaan, coupling vs kemandirian layanan, serta biaya operasional. Mulai dari monolith yang terstruktur sebelum memecah layanan."
+        }
+        "web-ai" => {
+            "Integrasi LLM, RAG, agent, dan edge/serverless. Materi ini tentang bekerja bersama AI: pahami batas konteks, grounding, evaluasi, biaya token, dan privasi data. Tidak ada latihan kode wajib di topik kolaborasi AI; fokusnya merancang alur dan menilai output."
+        }
+        "fe-core" => {
+            "Browser, DOM/CSSOM, HTML, CSS, JavaScript, dan TypeScript. Pahami critical rendering path, event loop, dan type safety—tiga fondasi yang menentukan kualitas aplikasi frontend. Target 3 bulan dimulai dari sini."
+        }
+        "fe-styling" => {
+            "Tailwind, responsive typography, design tokens, headless UI, dan motion. Tujuan: membangun antarmuka konsisten dan aksesibel tanpa styling ad-hoc. Utamakan token dan komponen kecil; animasi harus punya alasan dan menjaga performa."
+        }
+        "fe-framework" => {
+            "React/Next.js, state, data fetching, routing/caching, dan micro-frontend. Pelajari alur data dari server sampai komponen, kapan memakai server components, serta cara menghindari waterfall request. Jangan menambah state global sebelum state lokal dan server state cukup."
+        }
+        "fe-performance" => {
+            "Core Web Vitals, code splitting, bundle size, memory leak, dan optimasi aset. Ukur dulu dengan Lighthouse/Profiler, baru optimalkan. Fokus pada LCP/INP/CLS dan anggaran performa; hindari me-micro-optimize tanpa data."
+        }
+        "fe-accessibility" => {
+            "WCAG, ARIA, keyboard/focus, i18n/RTL, dan kompatibilitas browser. Aksesibilitas adalah kualitas produk: struktur semantik, fokus yang terlihat, kontras, dan alur keyboard. Ini bagian inti jalur 3 bulan agar UI bisa dipakai semua orang."
+        }
+        "fe-testing" => {
+            "Unit/component test, E2E, visual regression, lint/format, dan CI preview. Tulis test untuk alur yang mahal jika rusak, bukan demi coverage kosong. Fase expert ini melatih disiplin regresi dan kolaborasi lewat pipeline."
+        }
+        "fe-security" => {
+            "XSS, CSRF/CORS/cookie, CSP, penyimpanan token, dan dependency audit. Pahami batas kepercayaan browser: jangan pernah menaruh rahasia di frontend, sanitasi output, dan gunakan header CSP. Keamanan frontend dimulai dari disiplin data flow."
+        }
+        "fe-modern" => {
+            "PWA, realtime/WebRTC, WebAssembly/workers, Canvas/WebGL, dan integrasi AI. Pilih teknologi berdasarkan masalah nyata dan anggaran performa. Topik AI di sini fokus pada kolaborasi dengan AI, sehingga latihan kode tidak diwajibkan."
+        }
+        "be-internet-networking" => {
+            "Dari DNS dan HTTP sampai TCP/IP, UDP, IP, dan port. Pahami perjalanan paket dan lapisan protokol agar bisa mendiagnosis timeout, DNS gagal, atau latensi. Fondasi ini dipakai setiap kali membaca log dan mendesain API."
+        }
+        "be-os-terminal" => {
+            "Linux/Unix, shell, proses, permission, SSH, package manager. Backend hidup di terminal; lancar membaca file, mengelola proses, dan aman memakai SSH sangat menghemat waktu. Ini modul optional di roadmap tapi sangat membantu operasional."
+        }
+        "be-version-control" => {
+            "Git, GitHub/GitLab, pull request, code review, workflow, merge vs rebase. Version control adalah alat kolaborasi dan audit. Kebiasaan commit kecil, review sopan, dan riwayat bersih mencegah konflik besar di production."
+        }
+        "be-backend-languages" => {
+            "Pilih satu bahasa inti—Node.js, Python, Go, Rust, C#, atau lainnya—dan pahami model ekosistemnya. Roadmap menandai Rust recommended; fokus pada satu sampai mahir, lalu pelajari konsep lintas bahasa seperti concurrency, error handling, dan dependency."
+        }
+        "be-relational-databases" => {
+            "PostgreSQL/MySQL, query dan join, index, ACID, normalisasi, migrasi. Database relasional adalah tulang punggung data bisnis. Mulai dari skema, integrity constraint, transaksi, dan query plan; migrasi harus bisa di-review dan reversible."
+        }
+        "be-nosql-caching" => {
+            "Redis, MongoDB, key-value/document store, cache strategy, Elasticsearch. Gunakan NoSQL saat model akses atau skala menuntutnya, bukan karena bosan SQL. Selalu tetapkan TTL, invalidasi, dan pertimbangkan konsistensi saat cache dipakai."
+        }
+        "be-apis-communication" => {
+            "REST, GraphQL, gRPC, WebSocket/SSE, webhook, dan API design. Kontrak API adalah janji ke klien: versioning, error yang konsisten, idempotensi, dan dokumentasi. Pilih protokol sesuai pola komunikasi (request-response, streaming, event)."
+        }
+        "be-auth-security" => {
+            "JWT/session, OAuth/OIDC, hashing password, OWASP, CORS/CSRF/XSS, rate limit, TLS. Keamanan backend dimulai dari threat model: identitas, sesi, rahasia, validasi input, dan least privilege. Jangan menyimpan token mentah atau mengembalikan error database mentah."
+        }
+        "be-testing-quality" => {
+            "Unit, integration, E2E, TDD, coverage, linting. Tulis test yang cepat dan deterministik untuk logika inti; integration test untuk batas database/API; E2E untuk alur penting. Kualitas lebih tentang kepercayaan saat deploy daripada angka coverage."
+        }
+        "be-devops-cicd" => {
+            "Docker, multi-stage build, compose, CI/CD, dan artifact registry. Tujuan: build reproducible dan deploy otomatis yang bisa di-rollback. Pipeline sehat menjalankan lint, test, build, migrasi, lalu deploy dengan izin dan observability."
+        }
+        "be-system-design" => {
+            "Monolith vs microservices, message broker, event-driven, load balancer, reverse proxy, API gateway, design pattern. Mulai dari kebutuhan dan batasan; jangan memilih microservice atau Kafka tanpa alasan skala/otonomi tim. Latih komunikasi trade-off dalam desain."
+        }
+        "be-infrastructure-cloud" => {
+            "AWS/GCP/Azure, Kubernetes, IaC, serverless, CDN/edge. Pahami biaya, batas cold start, dan reproduktibilitas infra. Infrastruktur sebagai kode membuat lingkungan bisa diulang dan diaudit; serverless cocok untuk beban bursty dengan batasan eksekusi."
+        }
+        "be-observability-scaling" => {
+            "Logging/monitoring, tracing, scaling, sharding/replication, HA/fault tolerance, chaos engineering. Sistem production harus bisa diamati sebelum diskalakan. Pakai metrik dan trace untuk menemukan bottleneck, lalu uji kegagalan secara terkendali."
+        }
+        "ai-programming-math" => {
+            "Python, Rust/TypeScript tooling, linear algebra, kalkulus, probabilitas. Matematika dipahami sebagai intuisi (vektor, gradien, distribusi), bukan hafalan rumus. Fokus jalur AI engineer adalah menerapkan model, jadi dasar ini dipakai untuk membaca dokumentasi dan debug."
+        }
+        "ai-data-engineering" => {
+            "Pandas/Polars, SQL/NoSQL, data cleaning, feature engineering, pipeline ETL. Kualitas AI dibatasi kualitas data. Belajar memeriksa skew, missing value, leakage, dan membuat pipeline yang bisa diulang sebelum melatih atau mengevaluasi model."
+        }
+        "ai-ml-dl" => {
+            "Scikit-learn, PyTorch/TensorFlow, neural network, CNN/RNN, transformer. Pahami kapan model klasik sudah cukup dan bagaimana arsitektur memproses data. Transformer adalah fondasi LLM modern; fokus pada self-attention dan alur training/inference."
+        }
+        "ai-llms-prompting" => {
+            "Prompt engineering, tokenization/context window, structured output, function calling, API open-source vs komersial. LLM adalah komponen probabilistik: kontrol dengan prompt, schema, evaluator, dan batas konteks. Ini bab kunci bekerja bersama AI; latihan kode tidak diwajibkan."
+        }
+        "ai-embeddings-vectors" => {
+            "Embedding model, vector database, chunking, similarity search, indexing, dimensionality reduction. Embedding mengubah makna menjadi vektor. Kualitas retrieval sangat ditentukan chunking, pemilihan model, metrik similarity, dan index yang sesuai skala."
+        }
+        "ai-rag-retrieval" => {
+            "Naive vs advanced RAG, hybrid search, reranking, GraphRAG, citation/grounding, query rewriting. RAG yang baik bukan sekadar vector search: ukur recall, tambahkan rerank/hybrid, dan wajibkan sitasi agar jawaban bisa diperiksa."
+        }
+        "ai-agents" => {
+            "Framework agen, design pattern ReAct/planning, tool use, memory, MCP, multi-agent. Agen adalah loop keputusan yang memanggil tool dan memeriksa hasil. Batasi izin tool, tangani kegagalan, dan hindari loop tanpa batas biaya/waktu."
+        }
+        "ai-finetuning" => {
+            "LoRA/QLoRA, alignment SFT/DPO/RLHF, quantization, inference engine, dataset/synthetic data. Fine-tuning dipilih ketika prompt/RAG tidak cukup. Mulailah dari evaluasi terukur, dataset bersih, dan adapter efisien sebelum melatih model penuh."
+        }
+        "ai-backend-apis" => {
+            "FastAPI/Axum, streaming SSE/WebSocket, queue async, rate limit/token budget, caching, concurrency. Layanan AI punya latensi tinggi dan biaya per token: streaming, timeout, retry, budget, dan antrian penting untuk pengalaman production."
+        }
+        "ai-evaluation-safety" => {
+            "LLM-as-judge, hallucination detection, guardrail, prompt injection/jailbreak, red teaming, bias/toxicity audit. Evaluasi harus berlapis: otomatis, human review, dan red team. Guardrail melindungi input/output tanpa mematikan kegunaan."
+        }
+        "ai-llmops" => {
+            "Container/Kubernetes, GPU orchestration, observability/tracing, cost/latency, registry/CI-CD, drift monitoring. LLMOps menjaga model dan aplikasi AI tetap terukur setelah rilis. Pantau biaya, latensi, kualitas, dan perubahan distribusi data secara berkelanjutan."
+        }
+        _ => {
+            "Pelajari konsep inti, hubungkan dengan praktik industri, lalu buktikan lewat pemahaman dan latihan kode bila tersedia."
+        }
+    }
+}
+
+/// Curated, free primary sources per roadmap chapter (deep-dive references).
+pub fn chapter_sources(chapter_id: &str) -> &'static [(&'static str, &'static str)] {
+    match chapter_id {
+        "web-fundamental" => &[
+            (
+                "MDN — Learn Web Development",
+                "https://developer.mozilla.org/en-US/docs/Learn",
+            ),
+            ("web.dev — Learn", "https://web.dev/learn/"),
+        ],
+        "web-frontend-lanjut" => &[
+            ("React — Learn", "https://react.dev/learn"),
+            (
+                "web.dev — Learn Performance",
+                "https://web.dev/learn/performance/",
+            ),
+        ],
+        "web-backend" => &[
+            (
+                "MDN — HTTP",
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+            ),
+            (
+                "OWASP Cheat Sheet Series",
+                "https://cheatsheetseries.owasp.org/",
+            ),
+        ],
+        "web-database" => &[
+            (
+                "PostgreSQL Documentation",
+                "https://www.postgresql.org/docs/current/",
+            ),
+            ("Use The Index, Luke!", "https://use-the-index-luke.com/"),
+        ],
+        "web-devops" => &[
+            (
+                "Docker — Get Started",
+                "https://docs.docker.com/get-started/",
+            ),
+            (
+                "GitHub Actions Documentation",
+                "https://docs.github.com/en/actions",
+            ),
+        ],
+        "web-security" => &[
+            ("OWASP Top 10", "https://owasp.org/www-project-top-ten/"),
+            (
+                "web.dev — Learn Security",
+                "https://web.dev/learn/security/",
+            ),
+        ],
+        "web-architecture" => &[
+            (
+                "System Design Primer",
+                "https://github.com/donnemartin/system-design-primer",
+            ),
+            ("Nginx Documentation", "https://nginx.org/en/docs/"),
+        ],
+        "web-ai" => &[
+            (
+                "OpenAI — Prompt Engineering Guide",
+                "https://platform.openai.com/docs/guides/prompt-engineering",
+            ),
+            ("OWASP — LLM Top 10", "https://genai.owasp.org/llm-top-10/"),
+        ],
+        "fe-core" => &[
+            (
+                "MDN — Learn Web Development",
+                "https://developer.mozilla.org/en-US/docs/Learn",
+            ),
+            ("web.dev — Learn", "https://web.dev/learn/"),
+        ],
+        "fe-styling" => &[
+            ("Tailwind CSS Docs", "https://tailwindcss.com/docs"),
+            (
+                "MDN — CSS Layout",
+                "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout",
+            ),
+        ],
+        "fe-framework" => &[
+            ("React — Learn", "https://react.dev/learn"),
+            ("Next.js — Learn", "https://nextjs.org/learn"),
+        ],
+        "fe-performance" => &[
+            (
+                "web.dev — Learn Performance",
+                "https://web.dev/learn/performance/",
+            ),
+            (
+                "Chrome DevTools Performance",
+                "https://developer.chrome.com/docs/devtools/performance/",
+            ),
+        ],
+        "fe-accessibility" => &[
+            (
+                "W3C — WCAG Quick Reference",
+                "https://www.w3.org/WAI/WCAG22/quickref/",
+            ),
+            (
+                "MDN — Accessibility",
+                "https://developer.mozilla.org/en-US/docs/Web/Accessibility",
+            ),
+        ],
+        "fe-testing" => &[
+            ("Testing Library Docs", "https://testing-library.com/docs/"),
+            ("Playwright Docs", "https://playwright.dev/docs/intro"),
+        ],
+        "fe-security" => &[
+            (
+                "OWASP Cheat Sheet Series",
+                "https://cheatsheetseries.owasp.org/",
+            ),
+            (
+                "MDN — Web Security",
+                "https://developer.mozilla.org/en-US/docs/Web/Security",
+            ),
+        ],
+        "fe-modern" => &[
+            ("web.dev — Learn PWA", "https://web.dev/learn/pwa/"),
+            (
+                "MDN — Web APIs",
+                "https://developer.mozilla.org/en-US/docs/Web/API",
+            ),
+        ],
+        "be-internet-networking" => &[
+            (
+                "MDN — HTTP",
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+            ),
+            (
+                "Cloudflare Learning — Networking",
+                "https://www.cloudflare.com/learning/network-layer/what-is-a-protocol/",
+            ),
+        ],
+        "be-os-terminal" => &[
+            ("Linux Journey", "https://linuxjourney.com/"),
+            (
+                "GNU Coreutils Manual",
+                "https://www.gnu.org/software/coreutils/manual/",
+            ),
+        ],
+        "be-version-control" => &[
+            ("Pro Git Book", "https://git-scm.com/book/en/v2"),
+            (
+                "GitHub Docs — Pull Requests",
+                "https://docs.github.com/en/pull-requests",
+            ),
+        ],
+        "be-backend-languages" => &[
+            ("Node.js Learn", "https://nodejs.org/en/learn"),
+            ("Rust Book", "https://doc.rust-lang.org/book/"),
+        ],
+        "be-relational-databases" => &[
+            (
+                "PostgreSQL Documentation",
+                "https://www.postgresql.org/docs/current/",
+            ),
+            ("Use The Index, Luke!", "https://use-the-index-luke.com/"),
+        ],
+        "be-nosql-caching" => &[
+            ("Redis Documentation", "https://redis.io/docs/latest/"),
+            ("MongoDB Manual", "https://www.mongodb.com/docs/manual/"),
+        ],
+        "be-apis-communication" => &[
+            (
+                "MDN — HTTP",
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+            ),
+            ("GraphQL Learn", "https://graphql.org/learn/"),
+        ],
+        "be-auth-security" => &[
+            (
+                "OWASP Cheat Sheet Series",
+                "https://cheatsheetseries.owasp.org/",
+            ),
+            (
+                "OAuth 2.0 Security Best Practices",
+                "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics",
+            ),
+        ],
+        "be-testing-quality" => &[
+            (
+                "Test Sizes — Google Testing Blog",
+                "https://testing.googleblog.com/2010/12/test-sizes.html",
+            ),
+            ("Playwright Docs", "https://playwright.dev/docs/intro"),
+        ],
+        "be-devops-cicd" => &[
+            (
+                "Docker — Get Started",
+                "https://docs.docker.com/get-started/",
+            ),
+            (
+                "GitHub Actions Documentation",
+                "https://docs.github.com/en/actions",
+            ),
+        ],
+        "be-system-design" => &[
+            (
+                "System Design Primer",
+                "https://github.com/donnemartin/system-design-primer",
+            ),
+            ("Nginx Documentation", "https://nginx.org/en/docs/"),
+        ],
+        "be-infrastructure-cloud" => &[
+            (
+                "Terraform Learn",
+                "https://developer.hashicorp.com/terraform/tutorials",
+            ),
+            (
+                "Kubernetes Documentation",
+                "https://kubernetes.io/docs/home/",
+            ),
+        ],
+        "be-observability-scaling" => &[
+            ("OpenTelemetry Docs", "https://opentelemetry.io/docs/"),
+            (
+                "Google SRE Book",
+                "https://sre.google/sre-book/table-of-contents/",
+            ),
+        ],
+        "ai-programming-math" => &[
+            ("Python Tutorial", "https://docs.python.org/3/tutorial/"),
+            (
+                "Mathematics for Machine Learning",
+                "https://mml-book.github.io/",
+            ),
+        ],
+        "ai-data-engineering" => &[
+            (
+                "Pandas Documentation",
+                "https://pandas.pydata.org/docs/user_guide/",
+            ),
+            ("Polars User Guide", "https://docs.pola.rs/"),
+        ],
+        "ai-ml-dl" => &[
+            (
+                "scikit-learn User Guide",
+                "https://scikit-learn.org/stable/user_guide.html",
+            ),
+            ("PyTorch Tutorials", "https://pytorch.org/tutorials/"),
+        ],
+        "ai-llms-prompting" => &[
+            (
+                "OpenAI — Prompt Engineering Guide",
+                "https://platform.openai.com/docs/guides/prompt-engineering",
+            ),
+            (
+                "Anthropic — Prompt Engineering",
+                "https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview",
+            ),
+        ],
+        "ai-embeddings-vectors" => &[
+            (
+                "Pinecone — Vector Search Learning Center",
+                "https://www.pinecone.io/learn/",
+            ),
+            ("Sentence Transformers Docs", "https://www.sbert.net/"),
+        ],
+        "ai-rag-retrieval" => &[
+            (
+                "LlamaIndex — RAG Guide",
+                "https://docs.llamaindex.ai/en/stable/understanding/rag/",
+            ),
+            (
+                "LangChain — RAG Tutorial",
+                "https://python.langchain.com/docs/tutorials/rag/",
+            ),
+        ],
+        "ai-agents" => &[
+            (
+                "Anthropic — Building Effective Agents",
+                "https://www.anthropic.com/research/building-effective-agents",
+            ),
+            (
+                "Model Context Protocol Docs",
+                "https://modelcontextprotocol.io/docs/getting-started/intro",
+            ),
+        ],
+        "ai-finetuning" => &[
+            (
+                "Hugging Face PEFT Docs",
+                "https://huggingface.co/docs/peft/index",
+            ),
+            (
+                "Hugging Face TRL Docs",
+                "https://huggingface.co/docs/trl/index",
+            ),
+        ],
+        "ai-backend-apis" => &[
+            ("FastAPI Tutorial", "https://fastapi.tiangolo.com/tutorial/"),
+            (
+                "Server-Sent Events — MDN",
+                "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events",
+            ),
+        ],
+        "ai-evaluation-safety" => &[
+            ("OWASP — LLM Top 10", "https://genai.owasp.org/llm-top-10/"),
+            (
+                "NIST — AI Risk Management Framework",
+                "https://www.nist.gov/itl/ai-risk-management-framework",
+            ),
+        ],
+        "ai-llmops" => &[
+            ("OpenTelemetry Docs", "https://opentelemetry.io/docs/"),
+            (
+                "Kubernetes Documentation",
+                "https://kubernetes.io/docs/home/",
+            ),
+        ],
+        _ => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2200,5 +2674,35 @@ mod tests {
         }
         // Web 42 + Frontend 40 + Backend 76 + AI Engineering 60 topics.
         assert_eq!(topic_ids.len(), 218);
+    }
+
+    #[test]
+    fn every_chapter_has_researched_guide_and_sources() {
+        for track in TRACKS {
+            assert!(track.core_chapters >= 1 && track.core_chapters < track.chapters.len() as u8);
+            for chapter in track.chapters {
+                let guide = chapter_guide(chapter.id);
+                assert!(guide.len() > 80, "chapter {} guide too short", chapter.id);
+                assert!(
+                    !guide.starts_with("Pelajari konsep inti"),
+                    "chapter {} uses fallback guide",
+                    chapter.id
+                );
+                let sources = chapter_sources(chapter.id);
+                assert!(
+                    sources.len() >= 2,
+                    "chapter {} needs curated sources",
+                    chapter.id
+                );
+                for (title, url) in sources {
+                    assert!(!title.is_empty());
+                    assert!(
+                        url.starts_with("https://"),
+                        "chapter {} source must be https",
+                        chapter.id
+                    );
+                }
+            }
+        }
     }
 }

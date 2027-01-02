@@ -128,3 +128,15 @@ pub struct UserTrack {
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
+
+/// Per-topic code practice progress. Code practice is an optional layer on top
+/// of Active Recall: it unlocks the next topic only when the learner has opted
+/// into code learning and passed the exercise (score >= 95).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct CodeProgress {
+    pub topic_id: String,
+    pub attempts: i32,
+    pub passes: i32,
+    pub best_score: i32,
+    pub passed: bool,
+}

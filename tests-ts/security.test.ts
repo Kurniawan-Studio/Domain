@@ -150,6 +150,7 @@ test('authResponse exposes the public token contract', () => {
     email: 'ayu@example.com',
     level: 'basic',
     topics: ['html'],
+    code_learning: true,
   });
 });
 
