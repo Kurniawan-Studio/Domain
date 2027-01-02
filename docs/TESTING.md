@@ -1,4 +1,4 @@
-# Testing — Domain
+# Testing: Domain
 
 ## Automated checks
 ```bash

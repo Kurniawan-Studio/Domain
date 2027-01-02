@@ -357,10 +357,10 @@ const TOPICS = [
 ];
 
 const LEVELS = [
-  { id: "beginner", label: "Pemula", desc: "Belum pernah coding — mulai dari nol tanpa asesmen." },
-  { id: "basic", label: "Dasar", desc: "Paham logika & konsep dasar — wajib asesmen 10 menit." },
-  { id: "intermediate", label: "Menengah", desc: "Terbiasa memecahkan masalah — wajib asesmen 10 menit." },
-  { id: "advanced", label: "Lanjutan", desc: "Penalaran kuat & cepat — wajib asesmen 10 menit." },
+  { id: "beginner", label: "Pemula", desc: "Belum pernah coding. Mulai dari nol tanpa asesmen." },
+  { id: "basic", label: "Dasar", desc: "Paham logika & konsep dasar. Wajib asesmen 10 menit." },
+  { id: "intermediate", label: "Menengah", desc: "Terbiasa memecahkan masalah. Wajib asesmen 10 menit." },
+  { id: "advanced", label: "Lanjutan", desc: "Penalaran kuat & cepat. Wajib asesmen 10 menit." },
 ];
 
 const LEVEL_RANK: Record<string, number> = {
@@ -1325,7 +1325,7 @@ function syncTopicNext(): void {
   hint.textContent =
     selectedTopics.length === 0
       ? "Pilih minimal satu topik untuk melanjutkan."
-      : `${selectedTopics.length} topik terpilih — tekan Lanjut untuk memilih tingkatmu.`;
+      : `${selectedTopics.length} topik terpilih. Tekan Lanjut untuk memilih tingkatmu.`;
   const count = $("#topic-menu-count");
   count.hidden = selectedTopics.length === 0;
   count.textContent = String(selectedTopics.length);
@@ -1641,7 +1641,7 @@ async function handleForgotReset(e: SubmitEvent): Promise<void> {
 
 async function saveSurveyToBackend(): Promise<void> {
   if (!currentUser) return;
-  const goalText = `${selectedLevel ?? "beginner"} — fokus: ${selectedTopics.join(", ")}`;
+  const goalText = `${selectedLevel ?? "beginner"}: fokus ${selectedTopics.join(", ")}`;
 
   try {
     // Level is intentionally NOT sent here: a higher level can only be
@@ -1770,7 +1770,7 @@ async function loadDashboard(): Promise<void> {
       const card = buildNextCard(
         "Mulai Belajar",
         "Pilih jalur belajarmu",
-        "Satu jalur aktif — progres tersimpan otomatis.",
+        "Satu jalur aktif. Progres tersimpan otomatis.",
         () => {
           showPage("page-tracks");
           updateProgressDots(4);
@@ -1941,7 +1941,7 @@ function renderAiInsight(insight: AiInsight): void {
   for (const rec of insight.recommendations.slice(0, 4)) {
     const li = document.createElement("li");
     const strong = document.createElement("strong");
-    strong.textContent = `${rec.title} — `;
+    strong.textContent = `${rec.title}: `;
     li.append(strong, document.createTextNode(rec.detail));
     recList.append(li);
   }
@@ -1954,7 +1954,7 @@ function renderAiInsight(insight: AiInsight): void {
   for (const day of insight.seven_day_plan) {
     const li = document.createElement("li");
     const strong = document.createElement("strong");
-    strong.textContent = `${day.theme} (${day.minutes} mnt) — `;
+    strong.textContent = `${day.theme} (${day.minutes} mnt): `;
     li.append(strong, document.createTextNode(`${day.activity} Fokus: ${day.focus}.`));
     planList.append(li);
   }
@@ -1972,19 +1972,24 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
   $("#menu-track-value").textContent = selected ? selected.title : "Belum dipilih";
   ($("#menu-cancel-track-btn") as HTMLButtonElement).hidden = !selected;
   tracks.forEach((track) => {
-    // A div (not a nested-button-invalid <button>) so the selected card can
-    // host its own "Batalkan Jalur" button.
-    const card = document.createElement("div");
+    const card = document.createElement("article");
     card.className = `track-card${track.selected ? " is-selected" : ""}${!track.ready ? " locked" : ""}`;
-    if (track.ready) {
-      card.tabIndex = 0;
-      card.setAttribute("role", "button");
-      card.setAttribute("aria-label", track.selected ? `Buka peta ${track.title}` : `Pilih jalur ${track.title}`);
-    } else {
-      card.setAttribute("aria-disabled", "true");
-    }
 
-    const head = document.createElement("div");
+    const activate = document.createElement("button");
+    activate.type = "button";
+    activate.className = "track-card-main";
+    activate.disabled = !track.ready;
+    activate.setAttribute(
+      "aria-label",
+      track.ready
+        ? track.selected
+          ? `Buka peta ${track.title}`
+          : `Pilih jalur ${track.title}`
+        : `${track.title} terkunci`,
+    );
+    if (track.ready) activate.addEventListener("click", () => void activateTrack(track));
+
+    const head = document.createElement("span");
     head.className = "track-head";
     const title = document.createElement("strong");
     title.textContent = track.title;
@@ -2001,41 +2006,29 @@ function renderDashboardTracks(tracks: TrackSummary[]): void {
     meta.className = "track-meta";
     meta.textContent = `${track.chapters} bab (${track.core_chapters} inti · Jago 3 bulan) · ${track.topics} topik · ${track.completed_topics} selesai`;
 
-    const progressTrack = document.createElement("div");
+    const progressTrack = document.createElement("span");
     progressTrack.className = "progress-track";
-    const fill = document.createElement("div");
+    const fill = document.createElement("span");
     fill.className = "progress-fill";
     const pct =
       track.topics > 0 ? Math.round((track.completed_topics / track.topics) * 100) : 0;
     fill.style.width = `${pct}%`;
     progressTrack.append(fill);
-
-    card.append(head, sub, meta, progressTrack);
+    activate.append(head, sub, meta, progressTrack);
+    card.append(activate);
 
     if (track.selected) {
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
-      cancelBtn.className = "mini-btn danger-btn";
+      cancelBtn.className = "mini-btn danger-btn track-cancel-btn";
       cancelBtn.textContent = "Batalkan Jalur";
-      cancelBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
+      cancelBtn.addEventListener("click", () => {
         const ok = window.confirm(
           `Batalkan jalur "${track.title}"?\n\nProgres belajarmu (jawaban, skor, dan jadwal tinjauan) tetap disimpan dan bisa dilanjutkan kapan saja.`,
         );
         if (ok) void cancelTrack(track.id);
       });
       card.appendChild(cancelBtn);
-    }
-
-    if (track.ready) {
-      const activate = () => void activateTrack(track);
-      card.addEventListener("click", activate);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          activate();
-        }
-      });
     }
     wrap.appendChild(card);
   });
@@ -2403,7 +2396,8 @@ function renderFlowSteps(container: HTMLElement, opts: FlowStepOptions): void {
       "flow-step" +
       (step.done ? " is-done" : "") +
       (opts.active === step.key ? " is-active" : "");
-    li.textContent = `${step.done ? "✓" : opts.active === step.key ? "●" : "○"} ${step.label}`;
+    const status = step.done ? "Selesai" : opts.active === step.key ? "Aktif" : "Belum";
+    li.textContent = `${status}: ${step.label}`;
     container.append(li);
   }
 }
@@ -2494,11 +2488,11 @@ function renderLessonNav(detail: TrackDetail | null, topic: TopicDetail): void {
         "aria-label",
         `${item.title}${item.completed ? " (selesai)" : ""}${!item.ready ? " (terkunci)" : ""}`,
       );
-      if (!item.ready) btn.title = "Terkunci — tuntaskan topik sebelumnya dulu";
+      if (!item.ready) btn.title = "Terkunci. Tuntaskan topik sebelumnya dulu.";
       const glyph = document.createElement("span");
       glyph.className = "docs-nav-glyph";
       glyph.setAttribute("aria-hidden", "true");
-      glyph.textContent = isCurrent ? "●" : item.completed ? "✓" : item.ready ? "○" : "·";
+      glyph.textContent = isCurrent ? "Aktif" : item.completed ? "Selesai" : item.ready ? "Buka" : "Kunci";
       const title = document.createElement("span");
       title.className = "docs-nav-title";
       title.textContent = item.title;
@@ -3302,13 +3296,13 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
   addConsoleLine(consoleEl, "$", "periksa kode", "is-dim");
   addConsoleLine(
     consoleEl,
-    outcome.passed ? "✓" : "✗",
+    outcome.passed ? "OK" : "GAGAL",
     `skor ${outcome.score}/100 · ${outcome.passed ? "lolos" : "belum lolos"} (min 95)`,
     outcome.passed ? "is-ok" : "is-fail",
   );
   addConsoleLine(
     consoleEl,
-    "·",
+    "INFO",
     `elemen wajib ${outcome.matched_elements.length}/${outcome.total_elements} · percobaan ${outcome.attempts} · lolos ${outcome.passes} · terbaik ${outcome.best_score}`,
     "is-dim",
   );
@@ -3333,13 +3327,13 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
   for (const element of outcome.matched_elements) {
     const li = document.createElement("li");
     li.className = "ide-element is-ok";
-    li.textContent = `✓ ${element}`;
+    li.textContent = `Ada: ${element}`;
     elementList.append(li);
   }
   for (const element of outcome.missing_elements) {
     const li = document.createElement("li");
     li.className = "ide-element is-missing";
-    li.textContent = `✗ ${element}`;
+    li.textContent = `Belum ada: ${element}`;
     elementList.append(li);
   }
 
@@ -3429,7 +3423,7 @@ function buildAttemptSuggestions(
     }
   } else {
     tips.push("Satu jawaban lolos lagi (skor minimal 95) akan membuat konsep ini Menguasai.");
-    tips.push("Coba jelaskan lagi tanpa melihat materi — kalau lancar, tandanya sudah nempel.");
+    tips.push("Coba jelaskan lagi tanpa melihat materi. Kalau lancar, tandanya sudah nempel.");
   }
   if (lastDueCount > 0) {
     tips.push(`Ada ${lastDueCount} tinjauan jatuh tempo menunggu di dashboard.`);
@@ -3458,14 +3452,14 @@ function renderAttemptResult(
     !!concept.concept.topic;
   if (!outcome.record.passed) {
     $("#result-verdict").textContent =
-      "Belum lolos. Butuh skor minimal 95 — baca lagi materinya, lengkapi istilah kunci yang belum muncul, lalu coba lagi.";
+      "Belum lolos. Butuh skor minimal 95. Baca lagi materinya, lengkapi istilah kunci yang belum muncul, lalu coba lagi.";
   } else if (codePending) {
     $("#result-verdict").textContent =
       "Pemahaman lolos. Sesuai alur wajib, lanjutkan ke latihan kode topik ini untuk menuntaskannya.";
   } else if (outcome.topic_completed) {
     $("#result-verdict").textContent =
       outcome.state === "mastered"
-        ? "Luar biasa — konsep dan topik ini sudah tuntas. Topik berikutnya terbuka."
+        ? "Luar biasa. Konsep dan topik ini sudah tuntas. Topik berikutnya terbuka."
         : "Lolos dan topik tuntas. Satu jawaban lolos lagi (skor minimal 95) akan membuat konsep ini Menguasai.";
   } else {
     $("#result-verdict").textContent =
@@ -3542,7 +3536,7 @@ function showSessionResult(): void {
     }
     if (recallPasses < recallAttempts) {
       tips.push(
-        "Untuk soal yang belum lolos, baca ulang materinya besok lalu coba lagi — pengulangan berjarak membuat ingatan awet.",
+        "Untuk soal yang belum lolos, baca ulang materinya besok lalu coba lagi. Pengulangan berjarak membuat ingatan awet.",
       );
     }
     if (recallPasses === recallAttempts) {
@@ -3559,7 +3553,7 @@ function showSessionResult(): void {
     }
   }
   if (completedTopics > 0) {
-    tips.push(`${completedTopics} topik tuntas di sesi ini — topik berikutnya sudah terbuka di peta jalur.`);
+    tips.push(`${completedTopics} topik tuntas di sesi ini. Topik berikutnya sudah terbuka di peta jalur.`);
   }
   if (lastDueCount > 0) {
     tips.push(`${lastDueCount} tinjauan jatuh tempo menunggu di dashboard.`);
@@ -3926,7 +3920,7 @@ async function submitAssessment(auto: boolean): Promise<void> {
   clearAssessmentTimer();
   const btn = $("#assessment-submit") as HTMLButtonElement;
   btn.disabled = true;
-  btn.textContent = auto ? "Waktu habis — mengumpulkan..." : "Mengumpulkan...";
+  btn.textContent = auto ? "Waktu habis. Mengumpulkan..." : "Mengumpulkan...";
   try {
     const data = await api<AssessmentCompleteResponse>("/auth/assessment/complete", {
       method: "POST",
@@ -4032,7 +4026,7 @@ async function init(): Promise<void> {
   });
   initReveal();
 
-  // Topic page — a menu button opens the choice cards as an overlay sheet;
+  // Topic page: a menu button opens the choice cards as an overlay sheet;
   // the page behind it stays put, only the overlay body scrolls.
   renderTopics();
   $("#topic-menu-btn").addEventListener("click", () => openOverlay($("#topic-overlay")));

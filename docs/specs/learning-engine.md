@@ -1,4 +1,4 @@
-# Learning Engine — Specification
+# Learning Engine: Specification
 
 ## 1. Concept representation
 Concepts live in a server-side catalog (`backend/src/recall.rs`) grouped
@@ -9,10 +9,10 @@ question, and a server-only keyword rubric.
 Tracks (`backend/src/catalog.rs`, following the roadmaps supplied by the
 owner):
 
-- **web** — Web Developer Mastery: 8 chapters (5 core), 42 topics.
-- **frontend** — Frontend Developer Mastery: 8 chapters (5 core), 40 topics.
-- **backend** — Backend Developer Roadmap: 13 chapters (10 core), 76 topics.
-- **ai** — AI Engineer Roadmap: 11 chapters (7 core), 60 topics.
+- **web**: Web Developer Mastery: 8 chapters (5 core), 42 topics.
+- **frontend**: Frontend Developer Mastery: 8 chapters (5 core), 40 topics.
+- **backend**: Backend Developer Roadmap: 13 chapters (10 core), 76 topics.
+- **ai**: AI Engineer Roadmap: 11 chapters (7 core), 60 topics.
 
 Chapters 1..core_chapters are the **Jago 3 Bulan** job-ready core; the rest
 are **Expert Bertahun-tahun**. Each chapter carries a researched guide and
@@ -42,7 +42,7 @@ so the frontend mind map can only show what the learner has earned.
 The learner first opens the topic material (recorded in `user_topic_views`),
 then writes a free-text answer. Grading is deterministic: score = matched
 rubric keywords / total keywords × 100. Pass ≥ 95. Keywords exist only on the
-server; the learner sees the question, objective, and their score — never the
+server; the learner sees the question, objective, and their score, never the
 rubric. AI grading is explicitly not mastery evidence.
 
 Code practice is graded deterministically on required token coverage and a
@@ -54,7 +54,8 @@ code exercise.
 `next` / `next_topic` returns the first incomplete topic **in the selected
 track** whose prerequisites are satisfied, with the required next action:
 `material`, `recall`, or `code`. After passing recall for a code topic, the
-next action is `code`; only after completing it does the next topic unlock.
+next action is `code`; only after completing it does the next topic become
+available.
 Shown on the goal response, attempt outcomes, and progress summary.
 
 ## 5. Knowledge state & retention
@@ -86,7 +87,7 @@ user).
   every non-AI topic has a code exercise.
 - Catalog prerequisites form a valid chain (unit test).
 - Grading is deterministic and reproducible (unit test).
-- Two strong passes master a concept and unlock the next (unit + HTTP test).
+- Two strong passes master a concept and make the next topic available (unit + HTTP test).
 - Weak pass stays Tentative; failing after mastery drops to NeedsReview.
 - Empty answer → 400; unknown concept → 404; users do not share progress;
   code cannot be submitted before reading the topic material.

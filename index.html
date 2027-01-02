@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Domain — platform pembelajaran Web Developer: konsep singkat, deep learning, active recall, dan spaced repetition." />
+    <meta name="description" content="Domain: platform pembelajaran Web Developer dengan konsep singkat, deep learning, active recall, dan spaced repetition." />
     <title>Domain</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
@@ -22,7 +22,7 @@
     <div id="app" class="shell">
       <!-- Header (shown on all pages except landing) -->
       <header class="topbar" id="topbar" hidden>
-        <a class="brand" href="/" aria-label="Domain — beranda" id="brand-link">
+        <a class="brand" href="/" aria-label="Domain: beranda" id="brand-link">
           <div class="logo-mark" aria-hidden="true"></div>
           <span class="brand-text">Domain</span>
         </a>
@@ -47,7 +47,7 @@
             <h1 id="topic-title">Mau belajar<br />apa hari ini?</h1>
           </div>
 
-          <p class="hint" style="margin-bottom: 16px; text-align: center;">
+          <p class="hint page-intro">
             Pilih satu atau lebih topik yang diminati. Domain akan susun jalur belajar personal untukmu.
           </p>
 
@@ -67,7 +67,7 @@
             <div class="overlay-sheet">
               <div class="overlay-head">
                 <h2 id="topic-overlay-title">Topik yang diminati</h2>
-                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu topik">✕</button>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu topik"><span class="icon-glyph" aria-hidden="true">×</span></button>
               </div>
               <div class="overlay-body">
                 <fieldset class="survey-group">
@@ -100,7 +100,7 @@
             <h1 id="level-title">Sejauh mana<br />kemampuanmu sekarang?</h1>
           </div>
 
-          <p class="hint" style="margin-bottom: 10px; text-align: center;">
+          <p class="hint page-intro page-intro--tight">
             Ini penempatan kognitif, bukan nilai materi. Level di atas Pemula wajib asesmen 10 menit setelah akun dibuat.
           </p>
 
@@ -109,7 +109,7 @@
               <span class="picker-kicker">Tingkat kemampuan</span>
               <span class="picker-value" id="level-trigger-value">Pilih tingkat</span>
             </span>
-            <span class="menu-count" id="level-menu-count" hidden>✓</span>
+            <span class="menu-count" id="level-menu-count" hidden>OK</span>
             <span class="picker-chevron" aria-hidden="true">›</span>
           </button>
           <p class="menu-summary" id="level-summary">Belum ada tingkat dipilih.</p>
@@ -120,7 +120,7 @@
               <small>Aktif: setiap topik non-AI punya latihan kode wajib. Nonaktif: cukup materi dan pemahaman.</small>
             </span>
           </label>
-          <button type="button" class="btn btn-quiet" id="level-back" style="margin-top: 16px;">← Kembali</button>
+          <button type="button" class="btn btn-quiet" id="level-back">← Kembali</button>
 
           <!-- Overlay menu tingkat -->
           <div class="overlay" id="level-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="level-overlay-title">
@@ -128,7 +128,7 @@
             <div class="overlay-sheet">
               <div class="overlay-head">
                 <h2 id="level-overlay-title">Pilih satu tingkat</h2>
-                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu tingkat">✕</button>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Tutup menu tingkat"><span class="icon-glyph" aria-hidden="true">×</span></button>
               </div>
               <div class="overlay-body">
                 <fieldset class="survey-group">
@@ -197,12 +197,12 @@
 
           <p class="auth-link">
             <span id="auth-toggle-text">Belum punya akun? </span>
-            <button type="button" id="auth-toggle" style="background: none; border: none; color: var(--green); font-weight: 600; cursor: pointer; padding: 8px 6px; margin: -8px 0; font: inherit;">Daftar di sini</button>
+            <button type="button" id="auth-toggle" class="link-btn">Daftar di sini</button>
           </p>
 
-          <div class="row" style="margin-top: 8px;">
+          <div class="row row--spaced">
             <button type="button" class="btn btn-quiet btn-block" id="auth-back">← Kembali</button>
-            <button type="button" class="btn btn-quiet btn-block hidden" id="auth-skip" style="display: none;">Lewati (Offline)</button>
+            <button type="button" class="btn btn-quiet btn-block hidden" id="auth-skip">Lewati (Offline)</button>
           </div>
         </section>
 
@@ -276,7 +276,7 @@
             </div>
           </div>
 
-          <h2 class="section-title" id="continue-learning-title" style="margin-top: 4px;">Langkah Belajar</h2>
+          <h2 class="section-title" id="continue-learning-title">Langkah Belajar</h2>
           <div id="continue-learning" class="hint">Memuat langkah selanjutnya...</div>
 
           <p class="quick-links-label">Akses cepat</p>
@@ -286,7 +286,7 @@
                 <span class="dash-menu-title">Jalur Belajar</span>
                 <span class="dash-menu-sub">Pilih jalur aktif dan buka peta materi</span>
               </span>
-              <span class="dash-menu-arrow">›</span>
+              <span class="dash-menu-arrow" aria-hidden="true">›</span>
             </button>
             <button type="button" class="dash-menu-item" id="reviews-menu-btn">
               <span class="dash-menu-text">
@@ -294,14 +294,14 @@
                 <span class="dash-menu-sub">Konsep yang jadwal tinjauannya sudah tiba</span>
               </span>
               <span class="menu-count" id="reviews-menu-count" hidden>0</span>
-              <span class="dash-menu-arrow">›</span>
+              <span class="dash-menu-arrow" aria-hidden="true">›</span>
             </button>
             <button type="button" class="dash-menu-item" id="coach-menu-btn">
               <span class="dash-menu-text">
                 <span class="dash-menu-title">AI Learning Coach</span>
                 <span class="dash-menu-sub">Kesiapan, rekomendasi, dan rencana 7 hari</span>
               </span>
-              <span class="dash-menu-arrow">›</span>
+              <span class="dash-menu-arrow" aria-hidden="true">›</span>
             </button>
           </nav>
 
@@ -325,7 +325,7 @@
               <strong>Sesi belajar hari ini</strong>
               <small id="study-session-summary">—</small>
             </div>
-            <button type="button" class="btn btn-block" id="finish-session-btn" hidden>Selesai Belajar — Lihat Hasil &amp; Saran</button>
+            <button type="button" class="btn btn-block" id="finish-session-btn" hidden>Selesai Belajar: Lihat Hasil &amp; Saran</button>
           </div>
         </section>
 
@@ -336,7 +336,7 @@
             <h1 class="page-heading" id="tracks-title">Jalur Belajar</h1>
             <button type="button" class="mini-btn" id="tracks-back">← Dashboard</button>
           </div>
-          <p class="hint">Satu jalur aktif dalam satu waktu. Membatalkan jalur tidak menghapus progres — pilih lagi kapan pun untuk melanjutkan.</p>
+          <p class="hint">Satu jalur aktif dalam satu waktu. Membatalkan jalur tidak menghapus progres. Pilih lagi kapan pun untuk melanjutkan.</p>
           <div class="track-list" id="dashboard-tracks">
             <p class="hint">Memuat jalur...</p>
           </div>
@@ -684,10 +684,10 @@
                 <section id="recall-section-guide" class="docs-section">
                   <h2>Kerangka jawaban yang kuat</h2>
                   <ol class="recall-guide-list">
-                    <li><strong>Definisi singkat</strong> — jelaskan konsep dengan kalimatmu sendiri.</li>
-                    <li><strong>Cara kerja</strong> — uraikan alur atau mekanismenya langkah demi langkah.</li>
-                    <li><strong>Contoh nyata</strong> — kaitkan dengan kasus atau pengalaman yang konkret.</li>
-                    <li><strong>Bandingkan</strong> — sebutkan beda atau hubungannya dengan konsep tetangga.</li>
+                    <li><strong>Definisi singkat</strong>: jelaskan konsep dengan kalimatmu sendiri.</li>
+                    <li><strong>Cara kerja</strong>: uraikan alur atau mekanismenya langkah demi langkah.</li>
+                    <li><strong>Contoh nyata</strong>: kaitkan dengan kasus atau pengalaman yang konkret.</li>
+                    <li><strong>Bandingkan</strong>: sebutkan beda atau hubungannya dengan konsep tetangga.</li>
                   </ol>
                 </section>
               </article>
@@ -746,11 +746,11 @@
             </div>
           </div>
 
-          <h2 class="section-title" style="margin-top: 20px;">Saran untukmu</h2>
+          <h2 class="section-title result-suggestions-title">Saran untukmu</h2>
           <ul id="result-suggestions" class="coach-list"></ul>
 
           <div class="result-actions">
-            <button type="button" class="btn btn-block" id="result-next-btn">Lanjut</button>
+            <button type="button" class="btn btn-block" id="result-next-btn">Lanjut ke Langkah Berikutnya</button>
             <button type="button" class="btn btn-quiet btn-block" id="result-retry-btn">Coba Lagi Soal Ini</button>
             <button type="button" class="btn btn-quiet btn-block" id="result-lesson-btn">Baca Materi Lagi</button>
             <button type="button" class="btn btn-quiet btn-block" id="result-home-btn">Kembali ke Dashboard</button>
@@ -770,7 +770,7 @@
           <strong>Menu</strong>
           <small>Akun &amp; pengaturan belajar</small>
         </div>
-        <button type="button" class="icon-btn" id="side-menu-close" aria-label="Tutup menu">✕</button>
+        <button type="button" class="icon-btn" id="side-menu-close" aria-label="Tutup menu"><span class="icon-glyph" aria-hidden="true">×</span></button>
       </div>
       <div class="side-menu-body">
         <section class="menu-section">

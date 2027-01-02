@@ -1,4 +1,4 @@
-# Project State — Domain
+# Project State: Domain
 
 Last updated: 2026-12-30
 

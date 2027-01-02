@@ -1,4 +1,4 @@
-# Domain — Active Recall Learning Platform
+# Domain: Active Recall Learning Platform
 
 Tiga bahasa, satu deployment, satu database:
 
@@ -55,7 +55,7 @@ JWT HS256 diterbitkan TypeScript, diverifikasi Rust + Python dengan JWT_SECRET y
 - JWT wajib `exp` + issuer `domain-api`, `alg` hanya HS256, `JWT_SECRET` minimal 32 karakter di production/preview
 
 ### Python AI Coach
-- `POST /ai/grade`: analisis semantik formatif — cakupan istilah kunci (dengan sinonim Indonesia/Inggris), panjang, struktur, contoh/kode, strategi perbaikan
+- `POST /ai/grade`: analisis semantik formatif: cakupan istilah kunci (dengan sinonim Indonesia/Inggris), panjang, struktur, contoh/kode, strategi perbaikan
 - `POST /ai/insight`: skor kesiapan, momentum, risiko retensi, fokus konsep lemah, aksi berikutnya, rekomendasi
 - `POST /ai/plan`: rencana belajar 7 hari
 - Deterministik, tanpa API key, tanpa biaya per request, data tetap di batas Vercel/Neon
@@ -132,10 +132,10 @@ Jika `JWT_SECRET` kosong di production, auth TypeScript menolak menerbitkan toke
 
 ## Deploy (100% Gratis, Tanpa Kartu)
 
-1. **Neon** — buka SQL Editor, jalankan berurutan file di `migrations/` (`000000_all_tables.sql` sampai `000006_level_assessment.sql`). Semua migrasi idempoten dan tidak mengaktifkan migrasi otomatis saat cold start.
-2. **Vercel** — import repo GitHub ini. Framework: Vite. Tambahkan env `DATABASE_URL`, `JWT_SECRET` (wajib ≥ 32 karakter di production/preview), opsional `ADMIN_EMAILS`.
+1. **Neon**: buka SQL Editor, jalankan berurutan file di `migrations/` (`000000_all_tables.sql` sampai `000006_level_assessment.sql`). Semua migrasi idempoten dan tidak mengaktifkan migrasi otomatis saat cold start.
+2. **Vercel**: import repo GitHub ini. Framework: Vite. Tambahkan env `DATABASE_URL`, `JWT_SECRET` (wajib ≥ 32 karakter di production/preview), opsional `ADMIN_EMAILS`.
    Untuk database lama, jalankan juga `migrations/000003_topic_views.sql`, `migrations/000004_password_reset.sql`, `migrations/000005_code_practice.sql`, dan `migrations/000006_level_assessment.sql` (semua idempoten).
-3. **Deploy** — Vercel otomatis mendeteksi frontend Vite, fungsi Rust (`api/*.rs`), TypeScript (`api/*.ts`), dan Python (`api/*.py` + `backend_py/`).
+3. **Deploy**: Vercel otomatis mendeteksi frontend Vite, fungsi Rust (`api/*.rs`), TypeScript (`api/*.ts`), dan Python (`api/*.py` + `backend_py/`).
 4. Buka domain Vercel, daftar akun, selesai.
 
 Tidak ada server lain yang perlu disewa. Tidak ada Termux yang dipakai aplikasi.

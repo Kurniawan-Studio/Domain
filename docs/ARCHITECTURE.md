@@ -1,4 +1,4 @@
-# Architecture — Domain
+# Architecture: Domain
 
 ## Overview
 Single deployable unit on Vercel with one shared Neon PostgreSQL database.
@@ -32,7 +32,7 @@ Browser (Vite PWA)
   expired tokens, and missing bearer. It is the sole authority for mastery,
   scores, and SM-2 scheduling.
 - **Python AI** verifies the same JWT when configured; it is stateless and
-  formative-only — output never mutates progression.
+  formative-only; output never mutates progression.
 - **Admin API** requires an authenticated user whose email is in `ADMIN_EMAILS`.
 
 ## Failure modes

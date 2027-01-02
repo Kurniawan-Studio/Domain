@@ -1,4 +1,4 @@
-# ADR-0003 — PostgreSQL via SQLx next; in-memory repository for v1
+# ADR-0003: PostgreSQL via SQLx next; in-memory repository for v1
 
 Date: 2026-12-27
 Status: accepted

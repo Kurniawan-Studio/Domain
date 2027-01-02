@@ -21,7 +21,6 @@ html[data-theme="comfort"] {
   --phase-expert-text: #6f511c;
   --phase-expert-border: #dcc189;
   --overlay-bg: rgb(27 35 30 / 46%);
-  --page-glow: #e4ecde;
   --inverse-bg: #28342d;
   --inverse-text: #fbf8f0;
   --code-bg: #202b25;
@@ -32,8 +31,22 @@ html[data-theme="comfort"] {
   --editor-gutter-bg: #1b241f;
   --editor-gutter-text: #84978a;
   --output-bg: #f8f4e9;
-  --radius: 16px;
-  --shadow: 0 1px 2px rgb(35 45 38 / 5%), 0 10px 30px rgb(35 45 38 / 7%);
+  --radius-outer: 12px;
+  --radius-inner: 6px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+  --radius-line: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --z-backdrop: 20;
+  --z-drawer: 30;
+  --z-modal: 40;
+  --z-toast: 50;
   --logo-size: 120px;
   --reading-size: 17px;
   --docs-line: 1.78;
@@ -61,7 +74,6 @@ html[data-theme="light"] {
   --phase-expert-text: #855700;
   --phase-expert-border: #e4c47e;
   --overlay-bg: rgb(12 25 18 / 45%);
-  --page-glow: #e9f4ec;
   --inverse-bg: #1d2c23;
   --inverse-text: #f8fbf9;
   --code-bg: #17231c;
@@ -72,7 +84,6 @@ html[data-theme="light"] {
   --editor-gutter-bg: #121b16;
   --editor-gutter-text: #87998d;
   --output-bg: #f4f8f5;
-  --shadow: 0 1px 2px rgb(23 36 28 / 4%), 0 8px 28px rgb(23 36 28 / 6%);
 }
 
 html[data-theme="dark"] {
@@ -97,7 +108,6 @@ html[data-theme="dark"] {
   --phase-expert-text: #e7c886;
   --phase-expert-border: #5a4724;
   --overlay-bg: rgb(4 10 7 / 64%);
-  --page-glow: #1c2d23;
   --inverse-bg: #e2e8e1;
   --inverse-text: #121915;
   --code-bg: #0f1612;
@@ -108,7 +118,6 @@ html[data-theme="dark"] {
   --editor-gutter-bg: #0b110e;
   --editor-gutter-text: #74867a;
   --output-bg: #151e19;
-  --shadow: 0 1px 2px rgb(0 0 0 / 28%), 0 10px 32px rgb(0 0 0 / 34%);
 }
 
 
@@ -126,17 +135,23 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 body {
   margin: 0;
-  background:
-    radial-gradient(700px 320px at 50% -80px, var(--page-glow) 0%, transparent 70%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family:
     Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
+  font-variant-numeric: tabular-nums;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -144,39 +159,24 @@ body {
 .shell {
   max-width: 820px;
   margin: 0 auto;
-  padding: 22px 20px 48px;
+  padding: var(--space-5) var(--space-4) var(--space-7);
   width: 100%;
   flex: 1;
   display: flex;
   flex-direction: column;
 }
 
-/* ===== LOGO BACKGROUND (CSS ONLY) ===== */
-.logo-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.03;
-  background-image: 
-    radial-gradient(circle at 20% 20%, var(--green) 0%, transparent 40%),
-    radial-gradient(circle at 80% 80%, var(--green-dark) 0%, transparent 40%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 10 L90 90 L10 90 Z' fill='none' stroke='%23178a4e' stroke-width='2'/%3E%3Ccircle cx='50' cy='50' r='25' fill='none' stroke='%23178a4e' stroke-width='1.5'/%3E%3Cpath d='M50 30 L50 70 M30 50 L70 50' stroke='%23178a4e' stroke-width='1'/%3E%3C/svg%3E");
-  background-size: cover, cover, 200px 200px;
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-position: center, center, center;
-}
-
+/* Decorative background layer hidden under UNSLOP: flat canvas only. */
+.logo-bg,
 .logo-bg--subtle {
-  opacity: 0.015;
-  background-size: cover, cover, 300px 300px;
+  display: none;
 }
 
 .logo-mark {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--green), var(--green-dark));
+  border-radius: var(--radius-outer);
+  background: var(--green);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -188,7 +188,7 @@ body {
   width: 24px;
   height: 24px;
   border: 2px solid var(--on-accent);
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   position: relative;
 }
 
@@ -198,7 +198,7 @@ body {
   width: 8px;
   height: 8px;
   background: var(--on-accent);
-  border-radius: 2px;
+  border-radius: var(--radius-line);
 }
 
 /* Header */
@@ -228,7 +228,7 @@ body {
   margin-left: auto;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -253,7 +253,7 @@ body {
   display: block;
   width: 16px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-line);
   background: currentColor;
 }
 
@@ -270,7 +270,7 @@ body.overlay-open {
 .side-menu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1150;
+  z-index: var(--z-backdrop);
   background: var(--overlay-bg);
 }
 
@@ -279,14 +279,13 @@ body.overlay-open {
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 1160;
+  z-index: var(--z-drawer);
   display: flex;
   flex-direction: column;
   width: min(320px, 88vw);
   border-left: 1px solid var(--border);
-  border-radius: 18px 0 0 18px;
+  border-radius: var(--radius-outer) 0 0 var(--radius-outer);
   background: var(--surface);
-  box-shadow: -18px 0 48px rgb(23 36 28 / 18%);
   animation: drawer-in 0.22s ease-out;
 }
 
@@ -445,15 +444,12 @@ body.overlay-open {
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  background: linear-gradient(135deg, var(--green), var(--green-dark));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--green-dark);
 }
 
 /* Hero - ONLY on landing page */
 .hero {
-  padding: 30px 2px 4px;
+  padding: var(--space-6) 0 var(--space-1);
   text-align: center;
 }
 
@@ -461,7 +457,7 @@ body.overlay-open {
   display: inline-block;
   margin-bottom: 14px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--green-soft);
   color: var(--green-bright);
   font-size: 12px;
@@ -487,12 +483,11 @@ body.overlay-open {
 
 /* Panels */
 .panel {
-  margin-top: 20px;
-  padding: 22px;
+  margin-top: var(--space-5);
+  padding: var(--space-5);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-outer);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
 .panel h2 {
@@ -520,16 +515,15 @@ textarea {
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-strong);
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   color: var(--text);
   font: inherit;
   font-size: 15px;
   transition:
     border-color 0.15s ease,
-    box-shadow 0.15s ease,
     background 0.15s ease;
 }
 
@@ -537,10 +531,10 @@ input[type="text"]:focus,
 input[type="email"]:focus,
 input[type="password"]:focus,
 textarea:focus {
-  outline: none;
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
   border-color: var(--green);
   background: var(--surface);
-  box-shadow: 0 0 0 4px rgb(23 138 78 / 14%);
 }
 
 textarea {
@@ -551,26 +545,20 @@ textarea {
 .btn {
   flex: 0 0 auto;
   min-height: 48px;
-  padding: 12px 18px;
+  padding: var(--space-3) var(--space-4);
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   background: var(--green);
   color: var(--on-accent);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition:
-    background 0.15s ease,
-    transform 0.05s ease;
+  transition: background 0.15s ease;
 }
 
 .btn:hover {
   background: var(--green-dark);
-}
-
-.btn:active {
-  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -595,6 +583,32 @@ textarea {
 .hint {
   color: var(--muted);
   font-size: 13.5px;
+}
+
+.page-intro {
+  margin: 0 0 var(--space-4);
+  max-width: 65ch;
+  text-align: left;
+}
+
+.page-intro--tight {
+  margin-bottom: var(--space-3);
+}
+
+.row--spaced {
+  margin-top: var(--space-2);
+}
+
+#level-back {
+  margin-top: var(--space-4);
+}
+
+#continue-learning-title {
+  margin-top: var(--space-2);
+}
+
+.result-suggestions-title {
+  margin-top: var(--space-5);
 }
 
 .error {
@@ -623,14 +637,15 @@ textarea {
 .page-dot {
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--border);
   transition: all 0.3s ease;
 }
 
 .page-dot.active {
   background: var(--green);
-  transform: scale(1.2);
+  outline: 1px solid var(--green);
+  outline-offset: 3px;
 }
 
 .page-dot.completed {
@@ -668,18 +683,17 @@ fieldset.survey-group > legend {
 .choice-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 2px solid var(--border);
-  border-radius: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-outer);
   background: var(--surface);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
     border-color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease;
+    background 0.15s ease;
 }
 
 .choice-card:hover {
@@ -689,31 +703,28 @@ fieldset.survey-group > legend {
 
 .choice-card:focus-within {
   border-color: var(--green);
-  box-shadow: 0 0 0 3px rgb(23 138 78 / 20%);
-}
-
-.choice-card:active {
-  transform: scale(0.99);
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 
 .choice-card.selected {
   border-color: var(--green);
   background: var(--green-soft);
-  box-shadow: 0 0 0 3px rgb(23 138 78 / 16%);
 }
 
 .choice-card.selected::after {
-  content: "✓";
+  content: "OK";
   flex: 0 0 auto;
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: var(--radius-inner);
   background: var(--green);
   color: var(--on-accent);
-  font-size: 14px;
+  font-size: 9.5px;
   font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 .choice-card input {
@@ -804,26 +815,21 @@ fieldset.survey-group > legend {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 48px;
-  padding: 8px 13px;
-  border: 1.5px solid var(--green);
-  border-radius: 12px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--green);
+  border-radius: var(--radius-outer);
   background: var(--surface);
   color: var(--green-dark);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    background 0.15s ease,
-    transform 0.05s ease;
+  transition: background 0.15s ease;
 }
 .menu-trigger:hover {
   background: var(--green-soft);
-}
-.menu-trigger:active {
-  transform: scale(0.99);
 }
 .picker-copy {
   display: grid;
@@ -856,15 +862,15 @@ fieldset.survey-group > legend {
   min-width: 23px;
   height: 23px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--green);
   color: var(--on-accent);
   font-size: 11.5px;
   font-weight: 800;
 }
 .menu-summary {
-  margin: 7px 4px 0;
-  text-align: center;
+  margin: var(--space-2) var(--space-1) 0;
+  text-align: left;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
@@ -874,7 +880,7 @@ fieldset.survey-group > legend {
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-modal);
   display: flex;
   align-items: stretch;
   justify-content: flex-end;
@@ -892,9 +898,8 @@ fieldset.survey-group > legend {
   height: 100dvh;
   max-height: 100dvh;
   border-left: 1px solid var(--border);
-  border-radius: 18px 0 0 18px;
+  border-radius: var(--radius-outer) 0 0 var(--radius-outer);
   background: var(--surface);
-  box-shadow: -18px 0 48px rgb(23 36 28 / 18%);
   animation: sheet-in 0.22s ease-out;
 }
 @keyframes sheet-in {
@@ -928,11 +933,17 @@ fieldset.survey-group > legend {
   width: 36px;
   height: 36px;
   border: 1px solid var(--border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   color: var(--text);
   font-size: 13px;
   cursor: pointer;
+}
+
+.icon-glyph {
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 400;
 }
 .icon-btn:hover {
   background: var(--surface-2);
@@ -962,10 +973,9 @@ fieldset.survey-group > legend {
   margin-top: 4px;
 }
 .overlay .choice-card {
-  gap: 8px;
-  padding: 8px 11px;
-  border-width: 1.5px;
-  border-radius: 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-outer);
 }
 .overlay .choice-card input {
   width: 17px;
@@ -1025,8 +1035,8 @@ fieldset.survey-group > legend {
 }
 
 .auth-link {
-  text-align: center;
-  margin-top: 10px;
+  text-align: left;
+  margin-top: var(--space-3);
   color: var(--muted);
   font-size: 14px;
 }
@@ -1110,8 +1120,8 @@ fieldset.survey-group > legend {
 .user-avatar {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--green), var(--green-dark));
+  border-radius: var(--radius-round);
+  background: var(--green);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1143,11 +1153,11 @@ fieldset.survey-group > legend {
 }
 
 .stat-card {
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
-  text-align: center;
+  text-align: left;
 }
 
 .stat-value {
@@ -1177,38 +1187,61 @@ fieldset.survey-group > legend {
   width: 4px;
   height: 20px;
   background: var(--green);
-  border-radius: 2px;
+  border-radius: var(--radius-line);
 }
 
 .track-card {
   display: grid;
-  gap: 5px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 18px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  background:
-    linear-gradient(135deg, var(--green-soft), transparent 55%),
-    var(--surface);
+  border-radius: var(--radius-outer);
+  background: var(--surface);
   color: var(--text);
   text-align: left;
-  font: inherit;
-  cursor: pointer;
-  box-shadow: var(--shadow);
-  transition:
-    border-color 0.18s ease,
-    transform 0.18s ease,
-    box-shadow 0.18s ease;
+  transition: border-color 0.15s ease;
 }
 
 .track-card:hover {
   border-color: var(--green);
-  transform: translateY(-1px);
 }
 
 .track-card.locked {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.track-card.locked:hover {
+  border-color: var(--border);
+}
+
+.track-card-main {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.track-card-main:disabled {
+  cursor: not-allowed;
+}
+
+.track-card-main:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+
+.track-cancel-btn {
+  margin-top: 0;
+  justify-self: start;
 }
 
 .danger-btn {
@@ -1242,18 +1275,20 @@ fieldset.survey-group > legend {
 }
 
 .progress-track {
+  display: block;
   height: 8px;
-  margin: 12px 0 4px;
-  border-radius: 999px;
+  margin: var(--space-3) 0 var(--space-1);
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   overflow: hidden;
 }
 
 .progress-fill {
+  display: block;
   height: 100%;
   width: 0%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--green), var(--green-dark));
+  border-radius: var(--radius-pill);
+  background: var(--green);
   transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1269,16 +1304,6 @@ fieldset.survey-group > legend {
 .reveal.is-visible {
   opacity: 1;
   transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reveal,
-  .concept {
-    animation: none !important;
-    transition: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
 }
 
 @media (max-width: 520px) {
@@ -1308,8 +1333,23 @@ fieldset.survey-group > legend {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal,
+  .concept {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .docs-progress span {
+    transition: none !important;
   }
 }
 
@@ -1324,7 +1364,7 @@ fieldset.survey-group > legend {
   height: 24px;
   border: 3px solid var(--border);
   border-top-color: var(--green);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
   margin: 20px auto;
 }
@@ -1336,19 +1376,19 @@ fieldset.survey-group > legend {
 /* Toast notification */
 .toast {
   position: fixed;
-  bottom: 24px;
+  bottom: var(--space-5);
   left: 50%;
   transform: translateX(-50%) translateY(100px);
   opacity: 0;
-  padding: 12px 20px;
-  border-radius: 10px;
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-outer);
   background: var(--text);
   color: var(--on-accent);
   font-size: 14px;
   font-weight: 500;
-  box-shadow: var(--shadow);
-  z-index: 1000;
-  transition: all 0.3s ease;
+  z-index: var(--z-toast);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .toast.show {
@@ -1377,12 +1417,11 @@ fieldset.survey-group > legend {
 
 .coach-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-outer);
   background: var(--surface);
-  box-shadow: var(--shadow);
-  padding: 16px;
+  padding: var(--space-4);
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .coach-head {
@@ -1396,7 +1435,7 @@ fieldset.survey-group > legend {
 .coach-next {
   border-left: 3px solid var(--green);
   background: var(--green-soft);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   padding: 10px 12px;
   display: grid;
   gap: 2px;
@@ -1429,7 +1468,7 @@ fieldset.survey-group > legend {
 .coach-note {
   border-left: 3px solid var(--green);
   background: var(--green-soft);
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   padding: 8px 10px;
   font-size: 13px;
   color: var(--text);
@@ -1443,31 +1482,22 @@ fieldset.survey-group > legend {
 .next-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
-  padding: 14px 15px;
-  border: 1.5px solid var(--green);
-  border-radius: 14px;
-  background:
-    linear-gradient(135deg, var(--green-soft), transparent 70%),
-    var(--surface);
+  padding: var(--space-4);
+  border: 1px solid var(--green);
+  border-radius: var(--radius-outer);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    transform 0.1s ease,
-    box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .next-card:hover {
   border-color: var(--green-dark);
-  box-shadow: 0 0 0 3px rgb(23 138 78 / 10%);
-}
-
-.next-card:active {
-  transform: scale(0.995);
+  background: var(--green-soft);
 }
 
 .next-card-copy {
@@ -1503,7 +1533,7 @@ fieldset.survey-group > legend {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--green);
   color: var(--on-accent);
   font-size: 18px;
@@ -1525,7 +1555,7 @@ fieldset.survey-group > legend {
   display: grid;
   margin-bottom: 4px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
   overflow: hidden;
 }
@@ -1591,7 +1621,7 @@ fieldset.survey-group > legend {
   margin-top: 16px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
 }
 
@@ -1660,7 +1690,7 @@ fieldset.survey-group > legend {
   gap: 13px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
   transition: border-color 0.15s ease;
 }
@@ -1680,7 +1710,7 @@ fieldset.survey-group > legend {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--surface-2);
   color: var(--muted);
   font-size: 13px;
@@ -1721,7 +1751,7 @@ fieldset.survey-group > legend {
 
 .chip {
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--green-soft);
   color: var(--green-bright);
   font-size: 11.5px;
@@ -1737,7 +1767,7 @@ fieldset.survey-group > legend {
   margin-left: auto;
   padding: 7px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-inner);
   background: var(--surface);
   color: var(--green-dark);
   font: inherit;
@@ -1765,7 +1795,7 @@ fieldset.survey-group > legend {
   padding: 16px;
   border-left: 4px solid var(--green);
   background: var(--bg-soft);
-  border-radius: 0 12px 12px 0;
+  border-radius: 0 var(--radius-outer) var(--radius-outer) 0;
   font-size: 15px;
 }
 
@@ -1788,7 +1818,7 @@ fieldset.survey-group > legend {
 
 .map-chapter {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   overflow: hidden;
   background: var(--surface);
 }
@@ -1821,7 +1851,7 @@ fieldset.survey-group > legend {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--green);
   color: var(--on-accent);
   font-size: 15px;
@@ -1864,7 +1894,7 @@ fieldset.survey-group > legend {
   width: 100%;
   padding: 12px 13px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   color: var(--text);
   font: inherit;
@@ -1922,12 +1952,12 @@ fieldset.survey-group > legend {
 .toggle-card {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-3);
   width: 100%;
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 2px solid var(--border);
-  border-radius: 12px;
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-outer);
   background: var(--surface);
   cursor: pointer;
   text-align: left;
@@ -1937,7 +1967,8 @@ fieldset.survey-group > legend {
 
 .toggle-card:focus-within {
   border-color: var(--green);
-  box-shadow: 0 0 0 3px rgb(23 138 78 / 20%);
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 
 .toggle-card input {
@@ -1997,7 +2028,7 @@ fieldset.survey-group > legend {
   margin-top: 8px;
   padding: 8px 9px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   cursor: pointer;
 }
@@ -2034,7 +2065,7 @@ fieldset.survey-group > legend {
 .flow-step {
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-soft);
   color: var(--muted);
   font-size: 12.5px;
@@ -2049,15 +2080,15 @@ fieldset.survey-group > legend {
 
 .flow-step.is-active {
   border-color: var(--green);
+  background: var(--green-soft);
   color: var(--green-dark);
-  box-shadow: 0 0 0 2px rgb(23 138 78 / 14%);
 }
 
 .lesson-guide {
   margin: 0 0 14px;
   padding: 12px 14px;
   border-left: 4px solid var(--green);
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 var(--radius-outer) var(--radius-outer) 0;
   background: var(--green-soft);
   color: var(--text);
   font-size: 14px;
@@ -2090,7 +2121,7 @@ fieldset.survey-group > legend {
   margin: 0 4px 6px;
   padding: 10px 12px;
   border-left: 3px solid var(--green);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-outer) var(--radius-outer) 0;
   background: var(--green-soft);
   color: var(--text);
   font-size: 13px;
@@ -2117,7 +2148,7 @@ fieldset.survey-group > legend {
   margin: 0 0 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   font-size: 13px;
 }
@@ -2136,9 +2167,9 @@ fieldset.survey-group > legend {
 .code-editor {
   width: 100%;
   margin: 6px 0 10px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-inner);
   background: var(--code-bg);
   color: var(--code-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -2149,7 +2180,8 @@ fieldset.survey-group > legend {
 }
 
 .code-editor:focus {
-  outline: 3px solid rgb(23 138 78 / 28%);
+  outline: 2px solid var(--code-accent);
+  outline-offset: 2px;
   border-color: var(--green);
 }
 
@@ -2159,7 +2191,7 @@ fieldset.survey-group > legend {
   margin-top: 14px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
 }
 
@@ -2187,14 +2219,14 @@ fieldset.survey-group > legend {
   gap: 12px;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
   font-size: 14px;
 }
 
 .assessment-timer {
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--green-soft);
   color: var(--green-dark);
   font-variant-numeric: tabular-nums;
@@ -2217,7 +2249,7 @@ fieldset.survey-group > legend {
   margin: 0;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
 }
 
@@ -2238,7 +2270,7 @@ fieldset.survey-group > legend {
   gap: 10px;
   padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   cursor: pointer;
   font-size: 13.5px;
@@ -2302,7 +2334,7 @@ html {
 .panel.ide-panel {
   margin-top: 12px;
   padding: clamp(12px, 1.8vw, 20px);
-  border-radius: 18px;
+  border-radius: var(--radius-outer);
 }
 
 /* Toolbar shared by docs and IDE workspaces */
@@ -2385,7 +2417,7 @@ html {
 .ide-draft-chip,
 .docs-save-status {
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-soft);
   color: var(--muted);
   font-size: 10.5px;
@@ -2432,7 +2464,7 @@ html {
   gap: 14px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
 }
 
@@ -2487,7 +2519,7 @@ html {
   align-items: center;
   gap: 6px;
   padding: 5px 6px;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   cursor: pointer;
   color: var(--text);
   font-size: 11.5px;
@@ -2536,7 +2568,7 @@ html {
   width: 100%;
   padding: 5px 7px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -2571,10 +2603,14 @@ html {
 
 .docs-nav-glyph {
   flex: 0 0 auto;
-  width: 13px;
-  text-align: center;
-  font-size: 10px;
+  min-width: 42px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   line-height: 1.55;
+  text-transform: uppercase;
 }
 
 .docs-nav-title {
@@ -2592,15 +2628,15 @@ html {
   min-width: 0;
   padding: clamp(20px, 3vw, 40px);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
-  box-shadow: var(--shadow);
   font-size: var(--reading-size);
   line-height: var(--docs-line);
 }
 
-.docs-article:focus {
-  outline: none;
+.docs-article:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 
 .docs-header {
@@ -2664,7 +2700,7 @@ html {
   margin: 0;
   padding: 14px 16px;
   border-left: 4px solid var(--green);
-  border-radius: 0 12px 12px 0;
+  border-radius: 0 var(--radius-outer) var(--radius-outer) 0;
   background: var(--green-soft);
   color: var(--text);
   font-size: 0.93em;
@@ -2718,7 +2754,7 @@ html {
 .docs-sandbox {
   padding: clamp(14px, 2vw, 20px);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
 }
 
@@ -2774,7 +2810,7 @@ html {
 .docs-toc-card {
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--bg-soft);
 }
 
@@ -2787,7 +2823,7 @@ html {
 .docs-toc nav a {
   display: block;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
@@ -2813,7 +2849,7 @@ html {
 .docs-progress {
   height: 6px;
   margin-top: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -2886,7 +2922,7 @@ html {
   margin: 0;
   padding: 18px 20px;
   border-left: 4px solid var(--green);
-  border-radius: 0 12px 12px 0;
+  border-radius: 0 var(--radius-outer) var(--radius-outer) 0;
   background: var(--green-soft);
   color: var(--text);
   font-size: 1.03em;
@@ -2925,7 +2961,7 @@ html {
   margin-left: 6px;
   padding: 1px 5px;
   border: 1px solid currentColor;
-  border-radius: 5px;
+  border-radius: var(--radius-inner);
   font-size: 0.68em;
   font-weight: 600;
   opacity: 0.72;
@@ -2951,7 +2987,7 @@ html {
   min-height: 36px;
   padding: 6px 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   color: var(--text);
   font: inherit;
@@ -2969,7 +3005,8 @@ html {
   border-color: var(--green);
   background: var(--green-soft);
   color: var(--green-dark);
-  box-shadow: 0 0 0 2px rgb(47 122 85 / 14%);
+  outline: 1px solid var(--green);
+  outline-offset: 1px;
 }
 
 .font-controls {
@@ -3001,7 +3038,7 @@ html {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-outer);
   background: var(--surface);
   overflow: hidden;
 }
@@ -3072,7 +3109,7 @@ html {
   margin: 12px 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--bg-soft);
   font-size: 12px;
   line-height: 1.58;
@@ -3150,7 +3187,7 @@ html {
 .ide-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--code-accent);
   flex: 0 0 auto;
 }
@@ -3229,9 +3266,9 @@ html {
 }
 
 .ide-textarea.code-editor:focus {
-  outline: none;
+  outline: 2px solid var(--code-accent);
+  outline-offset: -2px;
   border: 0;
-  box-shadow: none;
   background: transparent;
 }
 
@@ -3298,7 +3335,7 @@ html {
 
 .ide-output-badge {
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--muted);
   font-size: 10px;
@@ -3406,7 +3443,7 @@ html {
   gap: 5px;
   padding: 10px 11px;
   border: 1px solid var(--code-border);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--code-bg);
   color: var(--code-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -3448,7 +3485,7 @@ html {
 
 .ide-element {
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
@@ -3546,7 +3583,7 @@ html {
   .panel.docs-panel,
   .panel.ide-panel {
     padding: 10px;
-    border-radius: 14px;
+    border-radius: var(--radius-outer);
   }
 
   .docs-toolbar,
@@ -3571,7 +3608,7 @@ html {
 
   .docs-article {
     padding: 18px 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-outer);
   }
 
   .docs-layout {
@@ -3618,15 +3655,5 @@ html {
 
   .recall-article .question {
     padding: 14px 15px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  .docs-progress span {
-    transition: none;
   }
 }

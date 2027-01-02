@@ -1,4 +1,4 @@
-# ADR-0001 — Modular monolith backend (Rust/Axum)
+# ADR-0001: Modular monolith backend (Rust/Axum)
 
 Date: 2026-12-27
 Status: accepted

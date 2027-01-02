@@ -1,4 +1,4 @@
-# ADR-0002 — Frontend starts as web; .NET MAUI Blazor Hybrid later
+# ADR-0002: Frontend starts as web; .NET MAUI Blazor Hybrid later
 
 Date: 2026-12-27
 Status: accepted (with deviation note)
