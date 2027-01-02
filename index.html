@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="comfort">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -376,39 +376,198 @@
             </div>
           </section>
 
-          <section class="panel reveal hidden" id="page-lesson" aria-labelledby="lesson-title" hidden>
-            <div class="row between">
-              <h2 id="lesson-title">Materi</h2>
-              <span class="hint" id="lesson-chapter"></span>
-              <button type="button" class="mini-btn" id="lesson-back">← Dashboard</button>
+          <section class="panel reveal hidden docs-panel" id="page-lesson" aria-labelledby="lesson-title" hidden>
+            <div class="docs-toolbar">
+              <div class="docs-toolbar-main">
+                <button type="button" class="mini-btn" id="lesson-back">← Dashboard</button>
+                <div class="docs-toolbar-title">
+                  <span class="docs-toolbar-kicker" id="lesson-chapter"></span>
+                  <span class="docs-toolbar-name">Clean Documentation &amp; Sandbox</span>
+                </div>
+              </div>
+              <div class="docs-toolbar-controls">
+                <span class="docs-read-meta" id="lesson-reading-time">±1 menit baca</span>
+                <div class="reading-controls" role="group" aria-label="Ukuran tulisan">
+                  <button type="button" class="icon-btn" data-font-dec aria-label="Perkecil tulisan">A−</button>
+                  <button type="button" class="icon-btn" data-font-inc aria-label="Perbesar tulisan">A+</button>
+                </div>
+                <button type="button" class="mini-btn theme-cycle-btn" id="lesson-theme-btn" data-theme-cycle>Tema: Nyaman</button>
+              </div>
             </div>
-            <div id="lesson-meta" class="lesson-meta"></div>
-            <ol id="lesson-steps" class="flow-steps"></ol>
-            <div id="lesson-guide" class="lesson-guide"></div>
-            <p id="lesson-brief" class="lesson-brief"></p>
-            <p class="label" style="margin-bottom: 6px">Yang akan dipelajari di topik ini</p>
-            <ul id="lesson-points" class="lesson-points"></ul>
-            <div id="lesson-sources" class="lesson-sources"></div>
-            <div id="lesson-action" style="margin-top: 14px"></div>
+            <div class="docs-layout">
+              <aside class="docs-sidebar" aria-label="Navigasi materi">
+                <div class="docs-side-block">
+                  <p class="docs-side-label">Alur topik</p>
+                  <ol id="lesson-steps" class="flow-steps docs-flow"></ol>
+                </div>
+                <div class="docs-side-block docs-nav-block">
+                  <p class="docs-side-label">Navigasi topik</p>
+                  <nav id="lesson-nav" class="docs-nav" aria-label="Daftar topik">
+                    <p class="hint">Memuat navigasi…</p>
+                  </nav>
+                </div>
+              </aside>
+              <article class="docs-article" id="lesson-article" tabindex="-1">
+                <header class="docs-header">
+                  <div id="lesson-meta" class="lesson-meta"></div>
+                  <h1 id="lesson-title" class="docs-title">Materi</h1>
+                </header>
+                <section id="lesson-section-summary" class="docs-section">
+                  <p class="docs-eyebrow">Ringkasan</p>
+                  <p id="lesson-brief" class="lesson-brief docs-lead"></p>
+                </section>
+                <section id="lesson-section-guide" class="docs-section">
+                  <h2>Panduan bab</h2>
+                  <div id="lesson-guide" class="lesson-guide"></div>
+                </section>
+                <section id="lesson-section-points" class="docs-section">
+                  <h2>Yang akan dipelajari</h2>
+                  <ul id="lesson-points" class="lesson-points"></ul>
+                </section>
+                <section id="lesson-section-sandbox" class="docs-section docs-sandbox">
+                  <div class="docs-section-head">
+                    <div>
+                      <p class="docs-eyebrow">Sandbox</p>
+                      <h2>Catatan pemahamanmu</h2>
+                    </div>
+                    <span class="docs-save-status" id="lesson-note-status" role="status" aria-live="polite">Belum ada catatan</span>
+                  </div>
+                  <p class="hint">Tulis ulang inti materi dengan bahasamu sendiri. Catatan ini tersimpan otomatis di perambanmu dan membantu saat Active Recall.</p>
+                  <textarea id="lesson-note" class="sandbox-note" rows="5" maxlength="4000" placeholder="Mulai tulis ringkasan atau pertanyaan yang masih mengganjal…"></textarea>
+                  <div class="sandbox-foot">
+                    <span class="hint" id="lesson-note-count">0/4000 karakter</span>
+                    <button type="button" class="mini-btn" id="lesson-note-clear">Hapus catatan</button>
+                  </div>
+                </section>
+                <section id="lesson-section-sources" class="docs-section lesson-sources">
+                  <h2>Sumber riset utama</h2>
+                  <div id="lesson-sources"></div>
+                </section>
+                <section id="lesson-section-action" class="docs-section docs-next">
+                  <h2>Langkah berikutnya</h2>
+                  <div id="lesson-action"></div>
+                </section>
+              </article>
+              <aside class="docs-toc" aria-label="Daftar isi">
+                <div class="docs-toc-card">
+                  <p class="docs-toc-label">Daftar isi</p>
+                  <nav id="lesson-toc" aria-label="Daftar isi materi">
+                    <a href="#lesson-section-summary" data-toc-target="lesson-section-summary">Ringkasan</a>
+                    <a href="#lesson-section-guide" data-toc-target="lesson-section-guide">Panduan bab</a>
+                    <a href="#lesson-section-points" data-toc-target="lesson-section-points">Poin kunci</a>
+                    <a href="#lesson-section-sandbox" data-toc-target="lesson-section-sandbox">Sandbox catatan</a>
+                    <a href="#lesson-section-sources" data-toc-target="lesson-section-sources">Sumber</a>
+                    <a href="#lesson-section-action" data-toc-target="lesson-section-action">Langkah berikutnya</a>
+                  </nav>
+                  <div class="docs-progress" aria-hidden="true"><span id="lesson-reading-progress"></span></div>
+                  <p class="docs-progress-label" id="lesson-progress-label">0% terbaca</p>
+                </div>
+              </aside>
+            </div>
           </section>
 
-          <section class="panel reveal hidden" id="page-code" aria-labelledby="code-title" hidden>
-            <div class="row between">
-              <h2 id="code-title">Latihan Kode</h2>
-              <button type="button" class="mini-btn" id="code-back">← Kembali ke Materi</button>
+          <section class="panel reveal hidden ide-panel" id="page-code" aria-labelledby="code-title" hidden>
+            <div class="ide-topbar">
+              <div class="ide-topbar-main">
+                <button type="button" class="mini-btn" id="code-back">← Kembali ke Materi</button>
+                <div class="ide-topbar-title">
+                  <span class="ide-kicker">Split-Screen Interactive IDE</span>
+                  <h1 id="code-title" class="ide-title">Latihan Kode</h1>
+                </div>
+              </div>
+              <div class="ide-topbar-meta">
+                <span class="ide-save-status" id="code-save-status" role="status" aria-live="polite">Draf tersimpan otomatis</span>
+                <span class="ide-draft-chip" id="code-draft-chip">Siap</span>
+              </div>
             </div>
-            <ol id="code-steps" class="flow-steps"></ol>
-            <div id="code-meta" class="lesson-meta"></div>
-            <p id="code-prompt" class="lesson-brief"></p>
-            <details id="code-hints" class="code-hints">
-              <summary>Petunjuk pengerjaan</summary>
-              <ul id="code-hints-list"></ul>
-            </details>
-            <label class="label" for="code-answer">Tulis kode di sini</label>
-            <textarea id="code-answer" class="code-editor" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Tulis kode yang lengkap dan bisa dibaca…"></textarea>
-            <p id="code-error" class="error" role="alert" hidden></p>
-            <button type="button" class="btn btn-block" id="code-submit">Periksa Kode</button>
-            <div id="code-result" class="code-result" hidden></div>
+            <div class="ide-workspace" id="ide-workspace">
+              <aside class="ide-pane ide-material" aria-labelledby="ide-material-heading">
+                <div class="ide-pane-head">
+                  <span class="ide-pane-label">Materi</span>
+                  <span id="code-meta" class="lesson-meta ide-meta"></span>
+                </div>
+                <div class="ide-pane-body ide-material-body">
+                  <ol id="code-steps" class="flow-steps"></ol>
+                  <h2 id="ide-material-heading" class="ide-material-title">Materi topik</h2>
+                  <p id="code-topic-brief" class="ide-brief"></p>
+                  <details id="code-material-guide" class="ide-details" open>
+                    <summary>Panduan bab</summary>
+                    <p id="code-topic-guide"></p>
+                  </details>
+                  <div class="ide-block">
+                    <h3>Poin kunci</h3>
+                    <ul id="code-topic-points" class="lesson-points"></ul>
+                  </div>
+                  <div class="ide-block">
+                    <h3>Tugas latihan</h3>
+                    <p id="code-prompt" class="lesson-brief"></p>
+                  </div>
+                  <details id="code-hints" class="code-hints">
+                    <summary>Petunjuk pengerjaan</summary>
+                    <ul id="code-hints-list"></ul>
+                  </details>
+                </div>
+              </aside>
+
+              <section class="ide-pane ide-editor" aria-label="Editor kode">
+                <div class="ide-editor-head">
+                  <div class="ide-file-tab">
+                    <span class="ide-dot" aria-hidden="true"></span>
+                    <span id="code-file-name">main.js</span>
+                  </div>
+                  <div class="ide-editor-actions">
+                    <button type="button" class="mini-btn" id="code-copy-btn">Salin</button>
+                    <button type="button" class="mini-btn" id="code-reset-btn">Reset</button>
+                  </div>
+                </div>
+                <div class="ide-editor-body">
+                  <div class="ide-editor-wrap">
+                    <pre class="ide-line-numbers" id="code-line-numbers" aria-hidden="true">1</pre>
+                    <textarea
+                      id="code-answer"
+                      class="code-editor ide-textarea"
+                      rows="16"
+                      maxlength="20000"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      autocorrect="off"
+                      wrap="off"
+                      aria-label="Editor kode"
+                      placeholder="Tulis kode yang lengkap dan bisa dibaca…"
+                    ></textarea>
+                  </div>
+                </div>
+                <p id="code-error" class="error ide-error" role="alert" hidden></p>
+                <div class="ide-editor-foot">
+                  <div class="ide-status">
+                    <span id="code-line-count">1 baris</span>
+                    <span id="code-char-count">0 karakter</span>
+                    <span id="code-min-status">Min. 40</span>
+                  </div>
+                  <button type="button" class="btn" id="code-submit">Periksa Kode <span class="kbd-hint">Ctrl+↵</span></button>
+                </div>
+              </section>
+
+              <section class="ide-pane ide-output" aria-labelledby="code-output-title">
+                <div class="ide-pane-head">
+                  <span class="ide-pane-label" id="code-output-title">Output</span>
+                  <span class="ide-output-badge" id="code-output-badge" role="status" aria-live="polite">Siap</span>
+                </div>
+                <div class="ide-output-body" id="code-output-body">
+                  <div id="code-output-empty" class="ide-output-empty">
+                    <p class="ide-output-prompt">$ <span>periksa kode</span></p>
+                    <p class="hint">Belum ada output. Tulis kode di editor lalu tekan <strong>Periksa Kode</strong> atau Ctrl/Cmd+Enter.</p>
+                    <ul class="ide-output-tips">
+                      <li>Skor lolos minimal 95.</li>
+                      <li>Semua elemen wajib harus muncul.</li>
+                      <li>Draf tersimpan otomatis di peramban ini.</li>
+                    </ul>
+                  </div>
+                  <div id="code-result" class="code-result ide-result" hidden></div>
+                </div>
+              </section>
+            </div>
           </section>
 
           <section class="panel reveal hidden" id="page-level-change" aria-labelledby="level-change-title" hidden>
@@ -453,24 +612,106 @@
             </div>
           </section>
 
-          <section class="panel reveal hidden" id="page-recall" aria-labelledby="recall-title" hidden>
-            <div class="row between">
-              <h2 id="recall-title">Active Recall</h2>
-              <button type="button" class="mini-btn" id="recall-exit">← Dashboard</button>
+          <section class="panel reveal hidden docs-panel recall-docs" id="page-recall" aria-labelledby="recall-title" hidden>
+            <div class="docs-toolbar">
+              <div class="docs-toolbar-main">
+                <button type="button" class="mini-btn" id="recall-exit">← Dashboard</button>
+                <div class="docs-toolbar-title">
+                  <span class="docs-toolbar-kicker">Clean Documentation &amp; Sandbox</span>
+                  <span class="docs-toolbar-name">Active Recall</span>
+                </div>
+              </div>
+              <div class="docs-toolbar-controls">
+                <span class="docs-read-meta">Draf tersimpan otomatis di peramban ini</span>
+                <div class="reading-controls" role="group" aria-label="Ukuran tulisan">
+                  <button type="button" class="icon-btn" data-font-dec aria-label="Perkecil tulisan">A−</button>
+                  <button type="button" class="icon-btn" data-font-inc aria-label="Perbesar tulisan">A+</button>
+                </div>
+                <button type="button" class="mini-btn theme-cycle-btn" data-theme-cycle>Tema: Nyaman</button>
+                <button type="button" class="mini-btn" id="recall-back-lesson" hidden>← Baca Materi</button>
+              </div>
             </div>
-            <p class="hint recall-hint">Skor minimal <strong>95</strong> untuk lolos. Jawab dengan kata-katamu sendiri.</p>
-            <p id="recall-question" class="question"></p>
-            <form id="recall-form">
-              <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
-              <textarea
-                id="recall-answer"
-                rows="5"
-                maxlength="4000"
-                placeholder="Jelaskan konsepnya, sebutkan istilah kuncinya…"
-              ></textarea>
-              <p id="recall-error" class="error" role="alert" hidden></p>
-              <button type="submit" class="btn" id="recall-submit">Periksa Jawaban</button>
-            </form>
+            <div class="docs-layout">
+              <aside class="docs-sidebar" aria-label="Navigasi pemahaman">
+                <div class="docs-side-block">
+                  <p class="docs-side-label">Konsep</p>
+                  <strong id="recall-concept-title" class="recall-concept-title">—</strong>
+                  <p id="recall-concept-objective" class="hint recall-concept-objective"></p>
+                </div>
+                <div class="docs-side-block">
+                  <p class="docs-side-label">Alur belajar</p>
+                  <ol id="recall-steps" class="flow-steps docs-flow"></ol>
+                </div>
+                <div class="docs-side-block">
+                  <p class="docs-side-label">Progres konsep</p>
+                  <div id="recall-meta" class="recall-side-meta"></div>
+                </div>
+              </aside>
+              <article class="docs-article recall-article" id="recall-article" tabindex="-1">
+                <header class="docs-header">
+                  <p class="docs-eyebrow">Sandbox Pemahaman</p>
+                  <h1 id="recall-title" class="docs-title">Active Recall</h1>
+                  <p class="hint recall-hint">Skor minimal <strong>95</strong> untuk lolos. Jawab dengan kata-katamu sendiri.</p>
+                </header>
+                <section id="recall-section-question" class="docs-section">
+                  <p class="docs-eyebrow">Pertanyaan</p>
+                  <p id="recall-question" class="question"></p>
+                </section>
+                <section id="recall-section-sandbox" class="docs-section docs-sandbox">
+                  <div class="docs-section-head">
+                    <div>
+                      <p class="docs-eyebrow">Sandbox</p>
+                      <h2>Tulis jawabanmu</h2>
+                    </div>
+                    <span class="docs-save-status" id="recall-save-status" role="status" aria-live="polite">Belum ada draf</span>
+                  </div>
+                  <form id="recall-form">
+                    <label class="label" for="recall-answer">Tulis jawabanmu dengan kata-katamu sendiri</label>
+                    <textarea
+                      id="recall-answer"
+                      rows="8"
+                      maxlength="4000"
+                      placeholder="Jelaskan konsepnya, sebutkan istilah kuncinya…"
+                    ></textarea>
+                    <div class="sandbox-foot">
+                      <span class="hint" id="recall-stats">0 kata · 0/4000 karakter</span>
+                      <button type="button" class="mini-btn" id="recall-draft-clear">Hapus draf</button>
+                    </div>
+                    <p id="recall-error" class="error" role="alert" hidden></p>
+                    <button type="submit" class="btn" id="recall-submit">Periksa Jawaban <span class="kbd-hint">Ctrl+↵</span></button>
+                  </form>
+                </section>
+                <section id="recall-section-guide" class="docs-section">
+                  <h2>Kerangka jawaban yang kuat</h2>
+                  <ol class="recall-guide-list">
+                    <li><strong>Definisi singkat</strong> — jelaskan konsep dengan kalimatmu sendiri.</li>
+                    <li><strong>Cara kerja</strong> — uraikan alur atau mekanismenya langkah demi langkah.</li>
+                    <li><strong>Contoh nyata</strong> — kaitkan dengan kasus atau pengalaman yang konkret.</li>
+                    <li><strong>Bandingkan</strong> — sebutkan beda atau hubungannya dengan konsep tetangga.</li>
+                  </ol>
+                </section>
+              </article>
+              <aside class="docs-toc" aria-label="Daftar isi pemahaman">
+                <div class="docs-toc-card">
+                  <p class="docs-toc-label">Daftar isi</p>
+                  <nav id="recall-toc" aria-label="Daftar isi Active Recall">
+                    <a href="#recall-section-question" data-toc-target="recall-section-question">Pertanyaan</a>
+                    <a href="#recall-section-sandbox" data-toc-target="recall-section-sandbox">Sandbox jawaban</a>
+                    <a href="#recall-section-guide" data-toc-target="recall-section-guide">Panduan menjawab</a>
+                  </nav>
+                  <div class="docs-progress" aria-hidden="true"><span id="recall-reading-progress"></span></div>
+                  <p class="docs-progress-label" id="recall-progress-label">0% terbaca</p>
+                  <div class="docs-toc-rule"></div>
+                  <p class="docs-toc-label">Aturan penilaian</p>
+                  <ul class="toc-facts">
+                    <li>Skor lolos minimal <strong>95</strong>.</li>
+                    <li>Dua jawaban lolos membuat konsep dikuasai.</li>
+                    <li>AI Coach hanya masukan formatif; penentu tetap jawabanmu.</li>
+                    <li>Draf tersimpan otomatis di peramban ini.</li>
+                  </ul>
+                </div>
+              </aside>
+            </div>
           </section>
 
         <!-- PAGE: RESULT / SARAN -->
@@ -553,6 +794,20 @@
             <input type="checkbox" id="menu-code-learning" checked />
             <span><strong>Belajar kode</strong><small>Latihan kode wajib di topik non-AI. Nonaktifkan bila ingin fokus pemahaman dulu.</small></span>
           </label>
+        </section>
+        <section class="menu-section">
+          <h3>Tampilan &amp; kenyamanan</h3>
+          <p class="menu-note">Warna hangat dan huruf lega supaya mata tidak cepat lelah.</p>
+          <div class="theme-options" role="group" aria-label="Tema tampilan">
+            <button type="button" class="theme-option" data-theme-option="comfort" aria-pressed="true">Nyaman</button>
+            <button type="button" class="theme-option" data-theme-option="light" aria-pressed="false">Terang</button>
+            <button type="button" class="theme-option" data-theme-option="dark" aria-pressed="false">Gelap</button>
+          </div>
+          <div class="menu-row"><span class="k">Ukuran tulisan</span><span class="v" id="reading-font-label">17px</span></div>
+          <div class="font-controls" role="group" aria-label="Ukuran tulisan bacaan">
+            <button type="button" class="btn btn-quiet" data-font-dec aria-label="Perkecil tulisan">A−</button>
+            <button type="button" class="btn btn-quiet" data-font-inc aria-label="Perbesar tulisan">A+</button>
+          </div>
         </section>
         <section class="menu-section">
           <h3>Bantuan</h3>

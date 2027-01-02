@@ -413,6 +413,13 @@ let authShowingRegister = false;
 let refreshInFlight: Promise<boolean> | null = null;
 let logoutInFlight: Promise<void> | null = null;
 let authEpoch = 0;
+let activeLessonTrackDetail: TrackDetail | null = null;
+let docsScrollRaf: number | null = null;
+let codeSubmitting = false;
+let activeCodeRoute: { trackId: string; topicId: string } | null = null;
+let lessonRequestSeq = 0;
+let codeRequestSeq = 0;
+let recallRequestSeq = 0;
 
 // ===== DOM Helpers =====
 function $(id: string): HTMLElement {
@@ -425,6 +432,280 @@ function $(id: string): HTMLElement {
 
 function $$(selector: string, root: Document | HTMLElement = document): NodeListOf<HTMLElement> {
   return root.querySelectorAll(selector);
+}
+
+// ===== Reading comfort (theme + reading size) =====
+type ReadingTheme = "comfort" | "light" | "dark";
+const READING_THEME_ORDER: ReadingTheme[] = ["comfort", "light", "dark"];
+const READING_THEME_LABEL: Record<ReadingTheme, string> = {
+  comfort: "Nyaman",
+  light: "Terang",
+  dark: "Gelap",
+};
+const READING_THEME_META: Record<ReadingTheme, string> = {
+  comfort: "#f4efe3",
+  light: "#f8faf8",
+  dark: "#121915",
+};
+const READING_SIZE_MIN = 15;
+const READING_SIZE_MAX = 22;
+const READING_SIZE_DEFAULT = 17;
+let readingTheme: ReadingTheme = "comfort";
+let readingSize = READING_SIZE_DEFAULT;
+
+function isReadingTheme(value: unknown): value is ReadingTheme {
+  return typeof value === "string" && (READING_THEME_ORDER as string[]).includes(value);
+}
+
+function clampReadingSize(value: number): number {
+  if (!Number.isFinite(value)) return READING_SIZE_DEFAULT;
+  return Math.min(READING_SIZE_MAX, Math.max(READING_SIZE_MIN, Math.round(value)));
+}
+
+function applyReadingPreferences(persist = true): void {
+  document.documentElement.dataset.theme = readingTheme;
+  document.documentElement.style.setProperty("--reading-size", `${readingSize}px`);
+  if (persist) {
+    try {
+      localStorage.setItem("domain_theme", readingTheme);
+      localStorage.setItem("domain_reading_size", String(readingSize));
+    } catch {
+      // Storage is optional; the chosen theme still applies for this visit.
+    }
+  }
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", READING_THEME_META[readingTheme]);
+  $$("[data-theme-option]").forEach((el) => {
+    el.setAttribute("aria-pressed", String(el.dataset.themeOption === readingTheme));
+  });
+  const sizeLabel = document.getElementById("reading-font-label");
+  if (sizeLabel) sizeLabel.textContent = `${readingSize}px`;
+  $$("[data-theme-cycle]").forEach((btn) => {
+    btn.textContent = `Tema: ${READING_THEME_LABEL[readingTheme]}`;
+    btn.setAttribute("aria-label", `Ganti tema tampilan, sekarang ${READING_THEME_LABEL[readingTheme]}`);
+  });
+  $$("[data-font-dec]").forEach((btn) => {
+    (btn as HTMLButtonElement).disabled = readingSize <= READING_SIZE_MIN;
+  });
+  $$("[data-font-inc]").forEach((btn) => {
+    (btn as HTMLButtonElement).disabled = readingSize >= READING_SIZE_MAX;
+  });
+}
+
+function loadReadingPreferences(): void {
+  try {
+    const savedTheme = localStorage.getItem("domain_theme");
+    if (isReadingTheme(savedTheme)) readingTheme = savedTheme;
+    const savedSize = Number(localStorage.getItem("domain_reading_size"));
+    if (Number.isFinite(savedSize) && savedSize > 0) readingSize = clampReadingSize(savedSize);
+  } catch {
+    // Fall back to the warm, low-glare defaults.
+  }
+  applyReadingPreferences(false);
+}
+
+function setReadingTheme(theme: ReadingTheme): void {
+  readingTheme = theme;
+  applyReadingPreferences();
+}
+
+function cycleReadingTheme(): void {
+  const index = READING_THEME_ORDER.indexOf(readingTheme);
+  setReadingTheme(READING_THEME_ORDER[(index + 1) % READING_THEME_ORDER.length]);
+}
+
+function changeReadingSize(delta: number): void {
+  readingSize = clampReadingSize(readingSize + delta);
+  applyReadingPreferences();
+}
+
+function setShortcutButtonLabel(
+  button: HTMLButtonElement | null,
+  label: string,
+  shortcut?: string,
+): void {
+  if (!button) return;
+  button.replaceChildren(document.createTextNode(label));
+  if (shortcut) {
+    const span = document.createElement("span");
+    span.className = "kbd-hint";
+    span.textContent = shortcut;
+    button.append(span);
+  }
+}
+
+// ===== Docs reading progress, TOC, and sandbox notes =====
+function setActiveTocLink(navId: string, targetId: string | null): void {
+  const nav = document.getElementById(navId);
+  if (!nav) return;
+  nav.querySelectorAll<HTMLAnchorElement>("a[data-toc-target]").forEach((link) => {
+    link.classList.toggle("is-active", link.dataset.tocTarget === targetId);
+  });
+}
+
+function syncDocsToc(tocId: string): void {
+  const nav = document.getElementById(tocId);
+  if (!nav) return;
+  nav.querySelectorAll<HTMLAnchorElement>("a[data-toc-target]").forEach((link) => {
+    const target = document.getElementById(link.dataset.tocTarget || "");
+    link.classList.toggle("is-hidden", !target || target.hidden);
+  });
+}
+
+function updateReadingProgress(): void {
+  const activePage = document.querySelector<HTMLElement>("#main-content > section:not([hidden])");
+  if (!activePage || !activePage.classList.contains("docs-panel")) return;
+  const article = activePage.querySelector<HTMLElement>(".docs-article");
+  if (!article) return;
+  const tocNav = activePage.querySelector<HTMLElement>(".docs-toc nav");
+  const navId = tocNav?.id ?? "";
+  const links = Array.from(
+    activePage.querySelectorAll<HTMLAnchorElement>('.docs-toc nav a[data-toc-target]:not(.is-hidden)'),
+  );
+
+  const rect = article.getBoundingClientRect();
+  const viewport = window.innerHeight || document.documentElement.clientHeight || 800;
+  const total = Math.max(1, rect.height - viewport + 180);
+  const scrolled = Math.min(total, Math.max(0, 120 - rect.top));
+  const pct = Math.round(Math.min(100, Math.max(0, (scrolled / total) * 100)));
+  const fill = activePage.querySelector<HTMLElement>(".docs-progress span");
+  const label = activePage.querySelector<HTMLElement>(".docs-progress-label");
+  if (fill) fill.style.width = `${pct}%`;
+  if (label) label.textContent = `${pct}% terbaca`;
+
+  if (links.length === 0) return;
+  let activeTarget: string | null = null;
+  for (const link of links) {
+    const targetId = link.dataset.tocTarget || "";
+    const target = document.getElementById(targetId);
+    if (!target) continue;
+    if (target.getBoundingClientRect().top <= 150) activeTarget = targetId;
+  }
+  if (!activeTarget) activeTarget = links[0]?.dataset.tocTarget ?? null;
+  if (navId) setActiveTocLink(navId, activeTarget);
+}
+
+function scheduleReadingProgress(): void {
+  if (docsScrollRaf !== null) return;
+  const raf = window.requestAnimationFrame || ((cb: FrameRequestCallback) => window.setTimeout(() => cb(Date.now()), 16));
+  docsScrollRaf = raf(() => {
+    docsScrollRaf = null;
+    updateReadingProgress();
+  });
+}
+
+function resetReadingProgressUI(): void {
+  const activePage = document.querySelector<HTMLElement>("#main-content > section:not([hidden])");
+  const fill = activePage?.querySelector<HTMLElement>(".docs-progress span");
+  const label = activePage?.querySelector<HTMLElement>(".docs-progress-label");
+  if (fill) fill.style.width = "0%";
+  if (label) label.textContent = "0% terbaca";
+  setActiveTocLink("lesson-toc", "lesson-section-summary");
+  setActiveTocLink("recall-toc", "recall-section-question");
+}
+
+function bindTocNavigation(navId: string): void {
+  const nav = document.getElementById(navId);
+  if (!nav) return;
+  nav.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest<HTMLAnchorElement>("a[data-toc-target]");
+    if (!link) return;
+    event.preventDefault();
+    const targetId = link.dataset.tocTarget || "";
+    const section = document.getElementById(targetId);
+    if (!section) return;
+    setActiveTocLink(navId, targetId);
+    if (typeof section.scrollIntoView === "function") {
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+}
+
+function lessonNoteKey(topicId: string): string {
+  return `domain_lesson_note_${topicId}`;
+}
+
+function updateLessonNoteUI(): void {
+  const note = document.getElementById("lesson-note") as HTMLTextAreaElement | null;
+  if (!note) return;
+  const count = note.value.length;
+  const counter = document.getElementById("lesson-note-count");
+  if (counter) counter.textContent = `${count}/4000 karakter`;
+  const status = document.getElementById("lesson-note-status");
+  if (status) status.textContent = count > 0 ? "Catatan tersimpan otomatis" : "Belum ada catatan";
+  const clear = document.getElementById("lesson-note-clear") as HTMLButtonElement | null;
+  if (clear) clear.disabled = count === 0;
+}
+
+function loadLessonNote(topicId: string): void {
+  const note = document.getElementById("lesson-note") as HTMLTextAreaElement | null;
+  if (!note) return;
+  try {
+    note.value = localStorage.getItem(lessonNoteKey(topicId)) ?? "";
+  } catch {
+    note.value = "";
+  }
+  updateLessonNoteUI();
+}
+
+function saveLessonNote(): void {
+  if (!activeTopicDetail) return;
+  const note = document.getElementById("lesson-note") as HTMLTextAreaElement | null;
+  if (!note) return;
+  try {
+    if (note.value) localStorage.setItem(lessonNoteKey(activeTopicDetail.id), note.value);
+    else localStorage.removeItem(lessonNoteKey(activeTopicDetail.id));
+  } catch {
+    // Notes are a convenience; keep them in the textarea for this visit.
+  }
+  updateLessonNoteUI();
+}
+
+function recallDraftKey(conceptId: string): string {
+  return `domain_recall_draft_${conceptId}`;
+}
+
+function readRecallDraft(conceptId: string): string {
+  try {
+    return localStorage.getItem(recallDraftKey(conceptId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function clearRecallDraft(conceptId: string): void {
+  try {
+    localStorage.removeItem(recallDraftKey(conceptId));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function updateRecallSandboxUI(): void {
+  const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+  if (!answer) return;
+  const value = answer.value;
+  const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+  const stats = document.getElementById("recall-stats");
+  if (stats) stats.textContent = `${words} kata · ${value.length}/4000 karakter`;
+  const status = document.getElementById("recall-save-status");
+  if (status) status.textContent = value.length > 0 ? "Draf tersimpan otomatis" : "Belum ada draf";
+  const clear = document.getElementById("recall-draft-clear") as HTMLButtonElement | null;
+  if (clear) clear.disabled = value.length === 0;
+}
+
+function saveRecallDraft(): void {
+  if (!activeConcept) return;
+  const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+  if (!answer) return;
+  try {
+    if (answer.value) localStorage.setItem(recallDraftKey(activeConcept.concept.id), answer.value);
+    else localStorage.removeItem(recallDraftKey(activeConcept.concept.id));
+  } catch {
+    // Draft saving is best-effort.
+  }
+  updateRecallSandboxUI();
 }
 
 // ===== Study session (persisted per user/day) =====
@@ -909,6 +1190,15 @@ function showPage(pageId: PageId): void {
       el.classList.remove("is-visible");
     }
   });
+  const app = document.getElementById("app");
+  if (app) {
+    app.classList.toggle(
+      "is-wide",
+      pageId === "page-lesson" || pageId === "page-code" || pageId === "page-recall",
+    );
+  }
+  resetReadingProgressUI();
+  scheduleReadingProgress();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1798,9 +2088,12 @@ async function selectTrack(trackId: string, title?: string): Promise<void> {
 
 // ===== Recall (from existing flow) =====
 function openRecallProgress(concept: Concept): void {
-  // Fetch concept detail then open recall
+  // Fetch concept detail then open recall. A newer click wins over stale
+  // responses so a slow request can never replace the current screen.
+  const requestSeq = ++recallRequestSeq;
   api<ConceptDetail>(`/concepts/${encodeURIComponent(concept.id)}`)
     .then((detail) => {
+      if (requestSeq !== recallRequestSeq) return;
       activeConcept = detail;
       // Material first: an unseen topic goes to its lesson, not the quiz.
       if (detail.concept.topic && !detail.material_viewed) {
@@ -1810,6 +2103,7 @@ function openRecallProgress(concept: Concept): void {
       }
     })
     .catch((error) => {
+      if (requestSeq !== recallRequestSeq) return;
       showToast(`Gagal memuat konsep: ${error.message}`, "error");
     });
 }
@@ -1818,10 +2112,45 @@ function openRecall(detail: ConceptDetail): void {
   activeConcept = detail;
   $("#recall-question").textContent = detail.question;
   $("#recall-error").hidden = true;
+  const title = document.getElementById("recall-concept-title");
+  if (title) title.textContent = detail.concept.title;
+  const objective = document.getElementById("recall-concept-objective");
+  if (objective) objective.textContent = detail.concept.objective || "—";
+  const backBtn = document.getElementById("recall-back-lesson") as HTMLButtonElement | null;
+  if (backBtn) backBtn.hidden = !detail.concept.topic;
+  const conceptPassed = detail.state === "tentative" || detail.state === "mastered";
+  renderFlowSteps($("#recall-steps"), {
+    materialDone: detail.material_viewed !== false,
+    recallDone: conceptPassed,
+    showCode: false,
+    codeDone: false,
+    active: "recall",
+  });
+  const meta = $("#recall-meta");
+  meta.replaceChildren();
+  const stateChip = document.createElement("span");
+  stateChip.className = "chip";
+  stateChip.textContent = STATE_LABELS[detail.state] ?? detail.state;
+  const scoreChip = document.createElement("span");
+  scoreChip.className = "chip";
+  scoreChip.textContent =
+    detail.attempts > 0 ? `Terbaik ${detail.best_score} · ${detail.passes} lolos` : "Belum ada bukti";
+  meta.append(stateChip, scoreChip);
+  if (detail.attempts > 0) {
+    const attemptsChip = document.createElement("span");
+    attemptsChip.className = "chip";
+    attemptsChip.textContent = `${detail.attempts} percobaan`;
+    meta.append(attemptsChip);
+  }
   const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
-  if (answer) answer.value = "";
+  if (answer) {
+    answer.value = readRecallDraft(detail.concept.id);
+    answer.disabled = false;
+  }
+  updateRecallSandboxUI();
   showPage("page-recall");
   updateProgressDots(4);
+  setActiveTocLink("recall-toc", "recall-section-question");
   answer?.focus();
 }
 
@@ -2079,6 +2408,126 @@ function renderFlowSteps(container: HTMLElement, opts: FlowStepOptions): void {
   }
 }
 
+function updateLessonReadingMeta(topic: TopicDetail): void {
+  const words = [topic.brief, topic.chapter_guide, ...(topic.points ?? [])]
+    .join(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const minutes = Math.max(1, Math.ceil(words / 200));
+  const el = document.getElementById("lesson-reading-time");
+  if (el) el.textContent = `±${minutes} menit baca · ${words} kata`;
+}
+
+function syncLessonSections(): void {
+  const guideSection = document.getElementById("lesson-section-guide");
+  const guideText = document.getElementById("lesson-guide")?.textContent?.trim() ?? "";
+  if (guideSection) guideSection.hidden = guideText.length === 0;
+
+  const pointsSection = document.getElementById("lesson-section-points");
+  const pointsList = document.getElementById("lesson-points");
+  if (pointsSection) pointsSection.hidden = !pointsList || pointsList.children.length === 0;
+
+  const sourcesSection = document.getElementById("lesson-section-sources");
+  const sourcesList = document.getElementById("lesson-sources");
+  if (sourcesSection) sourcesSection.hidden = !sourcesList || sourcesList.children.length === 0;
+
+  syncDocsToc("lesson-toc");
+}
+
+function renderLessonNav(detail: TrackDetail | null, topic: TopicDetail): void {
+  const nav = document.getElementById("lesson-nav");
+  if (!nav) return;
+  nav.replaceChildren();
+
+  if (!detail) {
+    const note = document.createElement("p");
+    note.className = "docs-nav-empty";
+    note.textContent = `Topik aktif: ${topic.title}. Navigasi lengkap belum bisa dimuat.`;
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "mini-btn";
+    mapBtn.textContent = "Buka peta jalur";
+    mapBtn.addEventListener("click", goToMap);
+    nav.append(note, mapBtn);
+    return;
+  }
+
+  const byChapter = new Map<string, TopicSummary[]>();
+  for (const item of detail.topics) {
+    const list = byChapter.get(item.chapter_id) ?? [];
+    list.push(item);
+    byChapter.set(item.chapter_id, list);
+  }
+
+  const chaptersWrap = document.createElement("div");
+  chaptersWrap.className = "docs-nav-chapters";
+  for (const chapter of detail.chapters) {
+    const topics = byChapter.get(chapter.id) ?? [];
+    if (topics.length === 0) continue;
+    const details = document.createElement("details");
+    details.className = "docs-nav-chapter";
+    if (chapter.id === topic.chapter_id) details.open = true;
+    const summary = document.createElement("summary");
+    summary.className = "docs-nav-chapter-summary";
+    const num = document.createElement("span");
+    num.className = "docs-nav-chapter-num";
+    num.textContent = `${chapter.number}`;
+    const name = document.createElement("span");
+    name.textContent = chapter.title;
+    summary.append(num, name);
+
+    const list = document.createElement("div");
+    list.className = "docs-nav-topics";
+    for (const item of topics) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isCurrent = item.id === topic.id;
+      btn.className =
+        "docs-nav-topic" +
+        (isCurrent ? " is-current" : "") +
+        (item.completed ? " is-done" : "") +
+        (!item.ready ? " is-locked" : "");
+      btn.disabled = !item.ready;
+      if (isCurrent) btn.setAttribute("aria-current", "page");
+      btn.setAttribute(
+        "aria-label",
+        `${item.title}${item.completed ? " (selesai)" : ""}${!item.ready ? " (terkunci)" : ""}`,
+      );
+      if (!item.ready) btn.title = "Terkunci — tuntaskan topik sebelumnya dulu";
+      const glyph = document.createElement("span");
+      glyph.className = "docs-nav-glyph";
+      glyph.setAttribute("aria-hidden", "true");
+      glyph.textContent = isCurrent ? "●" : item.completed ? "✓" : item.ready ? "○" : "·";
+      const title = document.createElement("span");
+      title.className = "docs-nav-title";
+      title.textContent = item.title;
+      btn.append(glyph, title);
+      if (isCurrent) {
+        btn.addEventListener("click", () => {
+          const article = document.getElementById("lesson-article");
+          if (article && typeof article.scrollIntoView === "function") {
+            article.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        });
+      } else if (item.ready) {
+        btn.addEventListener("click", () => void openLesson(detail.track.id, item.id));
+      }
+      list.append(btn);
+    }
+    details.append(summary, list);
+    chaptersWrap.append(details);
+  }
+  nav.append(chaptersWrap);
+
+  const mapBtn = document.createElement("button");
+  mapBtn.type = "button";
+  mapBtn.className = "mini-btn";
+  mapBtn.textContent = "Buka peta jalur";
+  mapBtn.addEventListener("click", goToMap);
+  nav.append(mapBtn);
+}
+
 async function openLesson(trackId: string, topicId: string): Promise<void> {
   showPage("page-lesson");
   updateProgressDots(4);
@@ -2091,22 +2540,77 @@ async function openLesson(trackId: string, topicId: string): Promise<void> {
   $("#lesson-points").replaceChildren();
   $("#lesson-sources").replaceChildren();
   $("#lesson-action").replaceChildren();
+  const guideSection = document.getElementById("lesson-section-guide");
+  if (guideSection) guideSection.hidden = true;
+  const pointsSection = document.getElementById("lesson-section-points");
+  if (pointsSection) pointsSection.hidden = true;
+  const sourcesSection = document.getElementById("lesson-section-sources");
+  if (sourcesSection) sourcesSection.hidden = true;
+  const sandboxSection = document.getElementById("lesson-section-sandbox");
+  if (sandboxSection) sandboxSection.hidden = true;
+  const nav = document.getElementById("lesson-nav");
+  const keepNav =
+    !!nav &&
+    nav.children.length > 0 &&
+    activeLessonTrackDetail !== null &&
+    activeLessonTrackDetail.track.id === trackId;
+  if (nav && !keepNav) {
+    const loading = document.createElement("p");
+    loading.className = "hint";
+    loading.textContent = "Memuat navigasi…";
+    nav.replaceChildren(loading);
+  }
+  const note = document.getElementById("lesson-note") as HTMLTextAreaElement | null;
+  if (note) note.value = "";
+  updateLessonNoteUI();
+  const readingMeta = document.getElementById("lesson-reading-time");
+  if (readingMeta) readingMeta.textContent = "Menghitung waktu baca…";
+  syncDocsToc("lesson-toc");
+  resetReadingProgressUI();
   lessonTopicId = topicId;
   activeTopicDetail = null;
+  activeLessonTrackDetail = null;
+  const requestSeq = ++lessonRequestSeq;
 
   try {
-    const topic = await api<TopicDetail>(
-      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
-    );
-    renderLesson(topic);
+    const [topicResult, trackResult] = await Promise.allSettled([
+      api<TopicDetail>(
+        `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
+      ),
+      api<TrackDetail>(`/tracks/${encodeURIComponent(trackId)}`),
+    ]);
+    if (requestSeq !== lessonRequestSeq || $("#page-lesson").hidden) return;
+    if (topicResult.status === "rejected") throw topicResult.reason;
+    const detail = trackResult.status === "fulfilled" ? trackResult.value : null;
+    activeLessonTrackDetail = detail;
+    renderLesson(topicResult.value, detail);
   } catch (error) {
+    if (requestSeq !== lessonRequestSeq || $("#page-lesson").hidden) return;
     $("#lesson-title").textContent = "Materi terkunci";
     $("#lesson-brief").textContent = `Topik ini belum terbuka: ${(error as Error).message}`;
+    const readingMetaEl = document.getElementById("lesson-reading-time");
+    if (readingMetaEl) readingMetaEl.textContent = "—";
+    const action = $("#lesson-action");
+    const backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.className = "btn btn-block";
+    backBtn.textContent = "Kembali ke Dashboard";
+    backBtn.addEventListener("click", () => void goDashboard());
+    action.append(backBtn);
+    const navEl = document.getElementById("lesson-nav");
+    if (navEl) {
+      const msg = document.createElement("p");
+      msg.className = "docs-nav-empty";
+      msg.textContent = "Navigasi topik belum tersedia untuk materi ini.";
+      navEl.replaceChildren(msg);
+    }
+    syncLessonSections();
   }
 }
 
-function renderLesson(topic: TopicDetail): void {
+function renderLesson(topic: TopicDetail, trackDetail: TrackDetail | null = null): void {
   activeTopicDetail = topic;
+  activeTrackId = topic.track_id;
   $("#lesson-title").textContent = topic.title;
   $("#lesson-chapter").textContent = `Bab ${topic.chapter_number} · ${topic.chapter_title}`;
 
@@ -2136,8 +2640,9 @@ function renderLesson(topic: TopicDetail): void {
     active: conceptPassed && topic.code_required && !topic.code_passed ? "code" : "material",
   });
 
-  $("#lesson-guide").textContent = topic.chapter_guide || "";
-  $("#lesson-guide").hidden = !topic.chapter_guide;
+  const guideEl = $("#lesson-guide");
+  guideEl.textContent = topic.chapter_guide || "";
+  guideEl.hidden = !topic.chapter_guide;
   $("#lesson-brief").textContent = topic.brief;
 
   const points = $("#lesson-points");
@@ -2151,9 +2656,6 @@ function renderLesson(topic: TopicDetail): void {
   const sourcesWrap = $("#lesson-sources");
   sourcesWrap.replaceChildren();
   if (topic.sources && topic.sources.length > 0) {
-    const label = document.createElement("p");
-    label.className = "label";
-    label.textContent = "Sumber riset utama";
     const ul = document.createElement("ul");
     for (const [title, url] of topic.sources) {
       if (!url.startsWith("https://")) continue;
@@ -2166,7 +2668,7 @@ function renderLesson(topic: TopicDetail): void {
       li.append(a);
       ul.append(li);
     }
-    sourcesWrap.append(label, ul);
+    if (ul.children.length > 0) sourcesWrap.append(ul);
   }
 
   const action = $("#lesson-action");
@@ -2242,6 +2744,15 @@ function renderLesson(topic: TopicDetail): void {
     mapBtn.addEventListener("click", goToMap);
     action.append(mapBtn);
   }
+
+  const sandboxSection = document.getElementById("lesson-section-sandbox");
+  if (sandboxSection) sandboxSection.hidden = false;
+  loadLessonNote(topic.id);
+  updateLessonReadingMeta(topic);
+  renderLessonNav(trackDetail, topic);
+  syncLessonSections();
+  resetReadingProgressUI();
+  scheduleReadingProgress();
 }
 
 function goToMap(): void {
@@ -2253,46 +2764,46 @@ function goToMap(): void {
   }
 }
 
-// ===== Code Practice =====
+// ===== Code Practice (Split-Screen Interactive IDE) =====
+const CODE_FILE_NAMES: Record<string, string> = {
+  javascript: "main.js",
+  js: "main.js",
+  typescript: "main.ts",
+  ts: "main.ts",
+  tsx: "App.tsx",
+  jsx: "App.jsx",
+  html: "index.html",
+  css: "styles.css",
+  bash: "script.sh",
+  shell: "script.sh",
+  sh: "script.sh",
+  yaml: "config.yaml",
+  yml: "config.yaml",
+  sql: "query.sql",
+  json: "data.json",
+};
+
 function codeDraftKey(topicId: string): string {
   return `domain_code_draft_${topicId}`;
 }
 
-async function openTopicCode(trackId: string, topicId: string): Promise<void> {
-  showPage("page-code");
-  updateProgressDots(4);
-  $("#code-title").textContent = "Memuat latihan kode…";
-  $("#code-prompt").textContent = "";
-  $("#code-hints-list").replaceChildren();
-  $("#code-meta").replaceChildren();
-  $("#code-steps").replaceChildren();
-  $("#code-result").hidden = true;
-  $("#code-error").hidden = true;
-  activeCodeTopic = null;
-
-  try {
-    const topic = await api<TopicDetail>(
-      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
-    );
-    if (!topic.code_exercise) {
-      showToast("Latihan kode tidak tersedia untuk topik ini.", "info");
-      void openLesson(trackId, topicId);
-      return;
-    }
-    renderCodePractice(topic);
-  } catch (error) {
-    $("#code-title").textContent = "Latihan kode gagal dimuat";
-    $("#code-prompt").textContent = (error as Error).message;
-  }
+function codeFileName(language: string): string {
+  const key = (language || "").toLowerCase();
+  return CODE_FILE_NAMES[key] ?? `main.${key || "txt"}`;
 }
 
-function renderCodePractice(topic: TopicDetail): void {
-  activeCodeTopic = topic;
-  const exercise = topic.code_exercise;
-  if (!exercise) return;
-  $("#code-title").textContent = `Latihan Kode · ${exercise.title}`;
+function setCodeOutputBadge(text: string, kind = ""): void {
+  const badge = document.getElementById("code-output-badge");
+  if (!badge) return;
+  badge.className = "ide-output-badge" + (kind ? ` is-${kind}` : "");
+  badge.textContent = text;
+}
+
+function renderCodeMeta(topic: TopicDetail): void {
   const meta = $("#code-meta");
   meta.replaceChildren();
+  const exercise = topic.code_exercise;
+  if (!exercise) return;
   const lang = document.createElement("span");
   lang.className = "chip";
   lang.textContent = exercise.language;
@@ -2305,6 +2816,317 @@ function renderCodePractice(topic: TopicDetail): void {
     ? `Lolos · terbaik ${topic.code_best_score}`
     : "Belum lolos";
   meta.append(lang, phase, status);
+}
+
+function updateCodeEditorMeta(): void {
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (!editor) return;
+  const value = editor.value;
+  const lines = Math.max(1, value.split("\n").length);
+  const gutter = document.getElementById("code-line-numbers");
+  if (gutter) {
+    gutter.textContent = Array.from({ length: lines }, (_, index) => String(index + 1)).join("\n");
+    gutter.scrollTop = editor.scrollTop;
+  }
+  const lineCount = document.getElementById("code-line-count");
+  if (lineCount) lineCount.textContent = `${lines} baris`;
+  const charCount = document.getElementById("code-char-count");
+  if (charCount) charCount.textContent = `${value.length} karakter`;
+  const min = activeCodeTopic?.code_exercise?.min_length ?? 0;
+  const trimmedLength = value.trim().length;
+  const minStatus = document.getElementById("code-min-status");
+  if (minStatus) {
+    minStatus.textContent = min > 0 ? `Min. ${min} · ${trimmedLength}/${min}` : `${trimmedLength} karakter`;
+    minStatus.classList.toggle("is-ok", min === 0 || trimmedLength >= min);
+    minStatus.classList.toggle("is-short", min > 0 && trimmedLength < min);
+  }
+}
+
+function persistCodeDraft(value: string): void {
+  if (!activeCodeTopic) return;
+  const saveStatus = document.getElementById("code-save-status");
+  if (value.length > 20000) {
+    if (saveStatus) saveStatus.textContent = "Terlalu panjang (maks 20.000 karakter)";
+    return;
+  }
+  try {
+    if (value.length > 0) {
+      localStorage.setItem(codeDraftKey(activeCodeTopic.id), value);
+    } else {
+      localStorage.removeItem(codeDraftKey(activeCodeTopic.id));
+    }
+    if (saveStatus) saveStatus.textContent = "Draf tersimpan otomatis";
+  } catch {
+    if (saveStatus) saveStatus.textContent = "Draf tidak bisa disimpan";
+  }
+}
+
+function resetCodeOutput(topic: TopicDetail): void {
+  const wrap = document.getElementById("code-result");
+  if (wrap) {
+    wrap.hidden = true;
+    wrap.replaceChildren();
+  }
+  const empty = document.getElementById("code-output-empty");
+  if (empty) {
+    empty.hidden = false;
+    const hint = empty.querySelector<HTMLElement>(".hint");
+    if (hint) {
+      hint.textContent = `Belum ada output. Tulis kode di editor lalu tekan Periksa Kode atau Ctrl/Cmd+Enter. Minimal ${topic.code_exercise?.min_length ?? 0} karakter; skor lolos minimal 95.`;
+    }
+  }
+  setCodeOutputBadge("Siap");
+  const body = document.getElementById("code-output-body");
+  if (body) body.scrollTop = 0;
+}
+
+function handleCodeInput(): void {
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (!editor || !activeCodeTopic) return;
+  persistCodeDraft(editor.value);
+  const draftChip = document.getElementById("code-draft-chip");
+  if (draftChip) {
+    draftChip.textContent =
+      editor.value.length > 20000
+        ? "Terlalu panjang"
+        : editor.value.length > 0
+          ? "Draf tersimpan"
+          : "Kosong";
+  }
+  const errorEl = document.getElementById("code-error");
+  if (errorEl && !errorEl.hidden) errorEl.hidden = true;
+  const result = document.getElementById("code-result");
+  if (result && !result.hidden) setCodeOutputBadge("Kode berubah", "stale");
+  updateCodeEditorMeta();
+}
+
+function indentCodeSelection(editor: HTMLTextAreaElement, outdent: boolean): void {
+  const value = editor.value;
+  const selStart = editor.selectionStart;
+  const selEnd = editor.selectionEnd;
+  const lineStart = value.lastIndexOf("\n", selStart - 1) + 1;
+  let blockEnd = value.indexOf("\n", selEnd);
+  if (blockEnd === -1) blockEnd = value.length;
+  if (selEnd > selStart && value[selEnd - 1] === "\n") blockEnd = selEnd - 1;
+  if (blockEnd < lineStart) blockEnd = lineStart;
+
+  const lines = value.slice(lineStart, blockEnd).split("\n");
+  let firstDelta = 0;
+  let totalDelta = 0;
+  const updated = lines.map((line, index) => {
+    let delta = 0;
+    let next = line;
+    if (outdent) {
+      if (line.startsWith("\t")) {
+        next = line.slice(1);
+        delta = -1;
+      } else if (line.startsWith("  ")) {
+        next = line.slice(2);
+        delta = -2;
+      } else if (line.startsWith(" ")) {
+        next = line.slice(1);
+        delta = -1;
+      }
+    } else {
+      next = "  " + line;
+      delta = 2;
+    }
+    if (index === 0) firstDelta = delta;
+    totalDelta += delta;
+    return next;
+  });
+
+  editor.setRangeText(updated.join("\n"), lineStart, blockEnd, "preserve");
+  const nextStart = Math.max(lineStart, selStart + (selStart > lineStart ? firstDelta : 0));
+  const nextEnd = Math.max(nextStart, selEnd + totalDelta);
+  editor.setSelectionRange(nextStart, nextEnd);
+  editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function handleCodeEditorKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  const editor = event.currentTarget as HTMLTextAreaElement;
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    const submitBtn = document.getElementById("code-submit") as HTMLButtonElement | null;
+    if (submitBtn && !submitBtn.disabled) void handleCodeSubmit();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && (event.key === "s" || event.key === "S")) {
+    event.preventDefault();
+    persistCodeDraft(editor.value);
+    const draftChip = document.getElementById("code-draft-chip");
+    if (draftChip) {
+      draftChip.textContent =
+        editor.value.length > 20000
+          ? "Terlalu panjang"
+          : editor.value.length > 0
+            ? "Draf tersimpan"
+            : "Kosong";
+    }
+    showToast(
+      editor.value.length > 20000 ? "Kode terlalu panjang untuk disimpan." : "Draf kode disimpan.",
+      editor.value.length > 20000 ? "error" : "success",
+    );
+    return;
+  }
+  if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    if (!event.shiftKey && start === end) {
+      editor.setRangeText("  ", start, end, "end");
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    indentCodeSelection(editor, event.shiftKey);
+    return;
+  }
+  if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const before = editor.value.slice(0, start);
+    const lineStart = before.lastIndexOf("\n") + 1;
+    const line = before.slice(lineStart);
+    const indentMatch = line.match(/^[ \t]*/);
+    const indent = indentMatch ? indentMatch[0] : "";
+    const extra = /[{(\[]\s*$/.test(before) ? "  " : "";
+    editor.setRangeText(`\n${indent}${extra}`, start, end, "end");
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+function resetCodeToStarter(): void {
+  if (!activeCodeTopic?.code_exercise) return;
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (!editor) return;
+  const starter = activeCodeTopic.code_exercise.starter ?? "";
+  if (editor.value !== starter && editor.value.trim().length > 0) {
+    const ok = window.confirm(
+      "Kembalikan kode ke contoh awal? Draf saat ini akan diganti.",
+    );
+    if (!ok) return;
+  }
+  editor.value = starter;
+  if (starter.length > 0) persistCodeDraft(starter);
+  else persistCodeDraft("");
+  const draftChip = document.getElementById("code-draft-chip");
+  if (draftChip) draftChip.textContent = "Starter";
+  const errorEl = document.getElementById("code-error");
+  if (errorEl) errorEl.hidden = true;
+  resetCodeOutput(activeCodeTopic);
+  updateCodeEditorMeta();
+  editor.focus();
+  showToast("Kode dikembalikan ke contoh awal.", "info");
+}
+
+async function copyCodeToClipboard(): Promise<void> {
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (!editor) return;
+  const value = editor.value;
+  if (!value) {
+    showToast("Kode masih kosong.", "info");
+    return;
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(value);
+    } else {
+      editor.focus();
+      editor.select();
+      const ok = typeof document.execCommand === "function" && document.execCommand("copy");
+      if (!ok) throw new Error("clipboard unavailable");
+      editor.setSelectionRange(editor.selectionEnd, editor.selectionEnd);
+    }
+    showToast("Kode disalin ke clipboard.", "success");
+  } catch {
+    showToast("Gagal menyalin kode. Pilih manual lalu salin.", "error");
+  }
+}
+
+async function openTopicCode(trackId: string, topicId: string): Promise<void> {
+  showPage("page-code");
+  updateProgressDots(4);
+  $("#code-title").textContent = "Memuat latihan kode…";
+  $("#code-prompt").textContent = "";
+  $("#code-hints-list").replaceChildren();
+  $("#code-meta").replaceChildren();
+  $("#code-steps").replaceChildren();
+  const topicBrief = document.getElementById("code-topic-brief");
+  if (topicBrief) topicBrief.textContent = "";
+  const topicGuide = document.getElementById("code-topic-guide");
+  if (topicGuide) topicGuide.textContent = "";
+  const topicPoints = document.getElementById("code-topic-points");
+  if (topicPoints) topicPoints.replaceChildren();
+  const guideDetails = document.getElementById("code-material-guide");
+  if (guideDetails) guideDetails.hidden = true;
+  const fileName = document.getElementById("code-file-name");
+  if (fileName) fileName.textContent = "memuat…";
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (editor) {
+    editor.value = "";
+    editor.disabled = true;
+  }
+  const errorEl = document.getElementById("code-error");
+  if (errorEl) errorEl.hidden = true;
+  const result = document.getElementById("code-result");
+  if (result) {
+    result.hidden = true;
+    result.replaceChildren();
+  }
+  const empty = document.getElementById("code-output-empty");
+  if (empty) {
+    empty.hidden = false;
+    const hint = empty.querySelector<HTMLElement>(".hint");
+    if (hint) hint.textContent = "Memuat latihan kode…";
+  }
+  setCodeOutputBadge("Memuat", "loading");
+  const draftChip = document.getElementById("code-draft-chip");
+  if (draftChip) draftChip.textContent = "Memuat";
+  const submitBtn = document.getElementById("code-submit") as HTMLButtonElement | null;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Memuat...";
+  }
+  activeCodeTopic = null;
+  activeCodeRoute = { trackId, topicId };
+  codeSubmitting = false;
+  const requestSeq = ++codeRequestSeq;
+  updateCodeEditorMeta();
+
+  try {
+    const topic = await api<TopicDetail>(
+      `/tracks/${encodeURIComponent(trackId)}/topics/${encodeURIComponent(topicId)}`,
+    );
+    if (requestSeq !== codeRequestSeq || $("#page-code").hidden) return;
+    if (!topic.code_exercise) {
+      showToast("Latihan kode tidak tersedia untuk topik ini.", "info");
+      void openLesson(trackId, topicId);
+      return;
+    }
+    renderCodePractice(topic);
+  } catch (error) {
+    if (requestSeq !== codeRequestSeq || $("#page-code").hidden) return;
+    $("#code-title").textContent = "Latihan kode gagal dimuat";
+    $("#code-prompt").textContent = (error as Error).message;
+    const brief = document.getElementById("code-topic-brief");
+    if (brief) brief.textContent = "Latihan kode tidak bisa dimuat. Coba kembali sebentar lagi.";
+    const emptyHint = document.querySelector<HTMLElement>("#code-output-empty .hint");
+    if (emptyHint) emptyHint.textContent = `Gagal memuat latihan: ${(error as Error).message}`;
+    setCodeOutputBadge("Gagal", "fail");
+    if (draftChip) draftChip.textContent = "—";
+    if (fileName) fileName.textContent = "—";
+  }
+}
+
+function renderCodePractice(topic: TopicDetail): void {
+  activeCodeTopic = topic;
+  activeCodeRoute = { trackId: topic.track_id, topicId: topic.id };
+  const exercise = topic.code_exercise;
+  if (!exercise) return;
+  $("#code-title").textContent = `Latihan Kode · ${exercise.title}`;
+  renderCodeMeta(topic);
 
   renderFlowSteps($("#code-steps"), {
     materialDone: true,
@@ -2314,6 +3136,31 @@ function renderCodePractice(topic: TopicDetail): void {
     active: "code",
   });
 
+  const materialHeading = document.getElementById("ide-material-heading");
+  if (materialHeading) materialHeading.textContent = topic.title;
+  const materialBrief = document.getElementById("code-topic-brief");
+  if (materialBrief) materialBrief.textContent = topic.brief || topic.detail || "";
+  const materialGuide = document.getElementById("code-topic-guide");
+  if (materialGuide) materialGuide.textContent = topic.chapter_guide || "";
+  const guideDetails = document.getElementById("code-material-guide") as HTMLDetailsElement | null;
+  if (guideDetails) {
+    guideDetails.hidden = !topic.chapter_guide;
+    guideDetails.open = !!topic.chapter_guide;
+  }
+  const points = document.getElementById("code-topic-points");
+  if (points) {
+    points.replaceChildren();
+    for (const point of topic.points) {
+      const li = document.createElement("li");
+      li.textContent = point;
+      points.append(li);
+    }
+  }
+  const hintsDetails = document.getElementById("code-hints") as HTMLDetailsElement | null;
+  if (hintsDetails) {
+    hintsDetails.open = false;
+    hintsDetails.hidden = exercise.hints.length === 0;
+  }
   $("#code-prompt").textContent = exercise.prompt;
   const hints = $("#code-hints-list");
   hints.replaceChildren();
@@ -2322,33 +3169,64 @@ function renderCodePractice(topic: TopicDetail): void {
     li.textContent = hint;
     hints.append(li);
   }
-  const answer = $("#code-answer") as HTMLTextAreaElement;
-  answer.value = localStorage.getItem(codeDraftKey(topic.id)) ?? exercise.starter ?? "";
+
+  const fileName = document.getElementById("code-file-name");
+  if (fileName) fileName.textContent = codeFileName(exercise.language);
+
+  const answer = document.getElementById("code-answer") as HTMLTextAreaElement;
+  let savedDraft: string | null = null;
+  try {
+    savedDraft = localStorage.getItem(codeDraftKey(topic.id));
+  } catch {
+    savedDraft = null;
+  }
+  answer.disabled = false;
+  answer.value = savedDraft ?? exercise.starter ?? "";
+  answer.scrollTop = 0;
+  answer.scrollLeft = 0;
   const errorEl = $("#code-error");
   errorEl.hidden = true;
-  const result = $("#code-result");
-  result.hidden = true;
-  result.replaceChildren();
-  ($("#code-submit") as HTMLButtonElement).disabled = false;
-  ($("#code-submit") as HTMLButtonElement).textContent = "Periksa Kode";
+  resetCodeOutput(topic);
+  const submitBtn = $("#code-submit") as HTMLButtonElement;
+  submitBtn.disabled = false;
+  setShortcutButtonLabel(submitBtn, "Periksa Kode", "Ctrl+↵");
+  const draftChip = document.getElementById("code-draft-chip");
+  if (draftChip) {
+    const starter = exercise.starter ?? "";
+    draftChip.textContent =
+      savedDraft !== null && savedDraft !== starter ? "Draf dimuat" : "Starter";
+  }
+  const saveStatus = document.getElementById("code-save-status");
+  if (saveStatus) saveStatus.textContent = "Draf tersimpan otomatis";
+  const materialBody = document.querySelector<HTMLElement>(".ide-material-body");
+  if (materialBody) materialBody.scrollTop = 0;
+  updateCodeEditorMeta();
+  const gutter = document.getElementById("code-line-numbers");
+  if (gutter) gutter.scrollTop = answer.scrollTop;
 }
 
 async function handleCodeSubmit(): Promise<void> {
-  if (!activeCodeTopic || !activeCodeTopic.code_exercise) return;
-  const answer = ($("#code-answer") as HTMLTextAreaElement).value.trim();
+  if (!activeCodeTopic || !activeCodeTopic.code_exercise || codeSubmitting) return;
+  const editor = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  if (!editor) return;
+  const raw = editor.value;
+  const answer = raw.trim();
   const errorEl = $("#code-error");
   errorEl.hidden = true;
   if (!answer) {
     errorEl.hidden = false;
     errorEl.textContent = "Tulis kode dulu sebelum memeriksa.";
+    editor.focus();
     return;
   }
   const btn = $("#code-submit") as HTMLButtonElement;
+  codeSubmitting = true;
   btn.disabled = true;
   btn.textContent = "Memeriksa...";
+  setCodeOutputBadge("Memeriksa", "loading");
   try {
     const topic = activeCodeTopic;
-    localStorage.setItem(codeDraftKey(topic.id), answer);
+    persistCodeDraft(raw);
     const outcome = await api<CodeAttemptOutcome>(
       `/tracks/${encodeURIComponent(topic.track_id)}/topics/${encodeURIComponent(topic.id)}/code-attempts`,
       { method: "POST", body: JSON.stringify({ code: answer }) },
@@ -2359,22 +3237,55 @@ async function handleCodeSubmit(): Promise<void> {
     }
     recordCodeActivity(topic.id, outcome);
     renderCodeOutcome(topic, outcome);
+    renderCodeMeta(topic);
+    renderFlowSteps($("#code-steps"), {
+      materialDone: true,
+      recallDone: true,
+      showCode: true,
+      codeDone: topic.code_passed,
+      active: "code",
+    });
     if (outcome.passed) {
       showToast("Latihan kode lolos!", "success");
     }
   } catch (error) {
     errorEl.hidden = false;
     errorEl.textContent = (error as Error).message;
+    setCodeOutputBadge("Gagal", "fail");
   } finally {
+    codeSubmitting = false;
     btn.disabled = false;
-    btn.textContent = "Periksa Kode";
+    setShortcutButtonLabel(btn, "Periksa Kode", "Ctrl+↵");
   }
+}
+
+function addConsoleLine(
+  container: HTMLElement,
+  prompt: string,
+  text: string,
+  className = "",
+): void {
+  const line = document.createElement("div");
+  line.className = `ide-console-line${className ? ` ${className}` : ""}`;
+  if (prompt) {
+    const promptEl = document.createElement("span");
+    promptEl.className = "prompt";
+    promptEl.textContent = prompt;
+    line.append(promptEl);
+  }
+  const textEl = document.createElement("span");
+  textEl.textContent = text;
+  line.append(textEl);
+  container.append(line);
 }
 
 function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): void {
   const wrap = $("#code-result");
   wrap.replaceChildren();
   wrap.hidden = false;
+  const empty = document.getElementById("code-output-empty");
+  if (empty) empty.hidden = true;
+  setCodeOutputBadge(outcome.passed ? "Lolos" : "Belum lolos", outcome.passed ? "pass" : "fail");
 
   const row = document.createElement("div");
   row.className = "result-score-row";
@@ -2386,22 +3297,59 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
   chip.textContent = outcome.passed ? "Lolos" : "Belum lolos";
   row.append(score, chip);
 
+  const consoleEl = document.createElement("div");
+  consoleEl.className = "ide-console";
+  addConsoleLine(consoleEl, "$", "periksa kode", "is-dim");
+  addConsoleLine(
+    consoleEl,
+    outcome.passed ? "✓" : "✗",
+    `skor ${outcome.score}/100 · ${outcome.passed ? "lolos" : "belum lolos"} (min 95)`,
+    outcome.passed ? "is-ok" : "is-fail",
+  );
+  addConsoleLine(
+    consoleEl,
+    "·",
+    `elemen wajib ${outcome.matched_elements.length}/${outcome.total_elements} · percobaan ${outcome.attempts} · lolos ${outcome.passes} · terbaik ${outcome.best_score}`,
+    "is-dim",
+  );
+  if (outcome.missing_elements.length > 0) {
+    addConsoleLine(
+      consoleEl,
+      "!",
+      `belum muncul: ${outcome.missing_elements.join(", ")}`,
+      "is-fail",
+    );
+  }
+
   const verdict = document.createElement("p");
   verdict.className = "lesson-brief";
   verdict.textContent = outcome.feedback;
+
+  const elementsLabel = document.createElement("p");
+  elementsLabel.className = "ide-result-label";
+  elementsLabel.textContent = `Elemen wajib (${outcome.matched_elements.length}/${outcome.total_elements})`;
+  const elementList = document.createElement("ul");
+  elementList.className = "ide-element-list";
+  for (const element of outcome.matched_elements) {
+    const li = document.createElement("li");
+    li.className = "ide-element is-ok";
+    li.textContent = `✓ ${element}`;
+    elementList.append(li);
+  }
+  for (const element of outcome.missing_elements) {
+    const li = document.createElement("li");
+    li.className = "ide-element is-missing";
+    li.textContent = `✗ ${element}`;
+    elementList.append(li);
+  }
 
   const meta = document.createElement("p");
   meta.className = "hint";
   meta.textContent = `Percobaan ${outcome.attempts} · lolos ${outcome.passes} · skor terbaik ${outcome.best_score} · wajib semua elemen (${outcome.matched_elements.length}/${outcome.total_elements}) dan panjang minimal ${topic.code_exercise?.min_length ?? 40} karakter.`;
 
-  wrap.append(row, verdict, meta);
-
-  if (outcome.missing_elements.length > 0) {
-    const missing = document.createElement("p");
-    missing.className = "hint";
-    missing.textContent = `Belum muncul di kode: ${outcome.missing_elements.join(", ")}.`;
-    wrap.append(missing);
-  }
+  wrap.append(row, consoleEl, verdict);
+  if (elementList.children.length > 0) wrap.append(elementsLabel, elementList);
+  wrap.append(meta);
 
   const actions = document.createElement("div");
   actions.className = "result-actions";
@@ -2414,13 +3362,7 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
     actions.append(nextBtn);
   } else if (outcome.passed) {
     nextBtn.textContent = "Ke Peta Jalur";
-    nextBtn.addEventListener("click", () => {
-      if (activeTrackId) void openTrack(activeTrackId);
-      else {
-        showPage("page-tracks");
-        updateProgressDots(4);
-      }
-    });
+    nextBtn.addEventListener("click", () => goToMap());
     actions.append(nextBtn);
   }
 
@@ -2430,8 +3372,8 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
   retryBtn.textContent = outcome.passed ? "Perbaiki Kode" : "Coba Lagi";
   retryBtn.addEventListener("click", () => {
     const answer = $("#code-answer") as HTMLTextAreaElement;
+    resetCodeOutput(topic);
     answer.focus();
-    wrap.hidden = true;
   });
   actions.append(retryBtn);
 
@@ -2444,6 +3386,9 @@ function renderCodeOutcome(topic: TopicDetail, outcome: CodeAttemptOutcome): voi
     actions.append(lessonBtn);
   }
   wrap.append(actions);
+
+  const body = document.getElementById("code-output-body");
+  if (body) body.scrollTop = 0;
 }
 
 function renderSuggestions(tips: string[]): void {
@@ -2654,6 +3599,7 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
       { method: "POST", body: JSON.stringify({ answer }) },
     );
 
+    clearRecallDraft(concept.concept.id);
     recordRecallActivity(concept.concept.title, outcome);
     lastOutcomeNext = outcome.next ?? null;
     renderAttemptResult(concept, outcome, undefined);
@@ -2672,6 +3618,7 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
     renderAttemptResult(concept, outcome, semantic);
 
     if (answerEl) answerEl.value = "";
+    updateRecallSandboxUI();
     await loadDashboard(); // Refresh stats, review queue, peta, konsep, dan AI insight
   } catch (error) {
     errorEl.hidden = false;
@@ -2680,7 +3627,7 @@ async function handleRecall(e: SubmitEvent): Promise<void> {
     recallSubmitting = false;
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Periksa Jawaban";
+      setShortcutButtonLabel(submitBtn, "Periksa Jawaban", "Ctrl+↵");
     }
   }
 }
@@ -3073,6 +4020,16 @@ function initReveal(): void {
 
 // ===== Init =====
 async function init(): Promise<void> {
+  loadReadingPreferences();
+  bindTocNavigation("lesson-toc");
+  bindTocNavigation("recall-toc");
+  window.addEventListener("scroll", scheduleReadingProgress, { passive: true });
+  window.addEventListener("resize", scheduleReadingProgress);
+  window.addEventListener("storage", (event) => {
+    if (event.key === "domain_theme" || event.key === "domain_reading_size") {
+      loadReadingPreferences();
+    }
+  });
   initReveal();
 
   // Topic page — a menu button opens the choice cards as an overlay sheet;
@@ -3133,8 +4090,56 @@ async function init(): Promise<void> {
     updateProgressDots(3);
   });
 
-  // Recall
+  // Reading comfort controls (drawer + docs toolbar)
+  $$("[data-theme-option]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const value = btn.dataset.themeOption;
+      if (isReadingTheme(value)) setReadingTheme(value);
+    });
+  });
+  $$("[data-font-dec]").forEach((btn) => {
+    btn.addEventListener("click", () => changeReadingSize(-1));
+  });
+  $$("[data-font-inc]").forEach((btn) => {
+    btn.addEventListener("click", () => changeReadingSize(1));
+  });
+  $$("[data-theme-cycle]").forEach((btn) => {
+    btn.addEventListener("click", cycleReadingTheme);
+  });
+
+  // Lesson sandbox notes
+  $("#lesson-note").addEventListener("input", saveLessonNote);
+  $("#lesson-note-clear").addEventListener("click", () => {
+    const note = document.getElementById("lesson-note") as HTMLTextAreaElement | null;
+    if (!note || note.value.length === 0) return;
+    note.value = "";
+    saveLessonNote();
+    note.focus();
+  });
+
+  // Recall sandbox
   $("#recall-form").addEventListener("submit", handleRecall);
+  const recallAnswer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+  recallAnswer?.addEventListener("input", saveRecallDraft);
+  recallAnswer?.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      const form = document.getElementById("recall-form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    }
+  });
+  document.getElementById("recall-draft-clear")?.addEventListener("click", () => {
+    const answer = document.getElementById("recall-answer") as HTMLTextAreaElement | null;
+    if (!answer || answer.value.length === 0) return;
+    answer.value = "";
+    if (activeConcept) clearRecallDraft(activeConcept.concept.id);
+    updateRecallSandboxUI();
+    answer.focus();
+  });
+  document.getElementById("recall-back-lesson")?.addEventListener("click", () => {
+    const concept = activeConcept?.concept;
+    if (concept?.topic) void openLesson(concept.track, concept.topic);
+  });
   $("#tracks-menu-btn").addEventListener("click", () => {
     showPage("page-tracks");
     updateProgressDots(4);
@@ -3164,13 +4169,18 @@ async function init(): Promise<void> {
   $("#code-submit").addEventListener("click", () => void handleCodeSubmit());
   $("#code-back").addEventListener("click", () => {
     if (activeCodeTopic) void openLesson(activeCodeTopic.track_id, activeCodeTopic.id);
+    else if (activeCodeRoute) void openLesson(activeCodeRoute.trackId, activeCodeRoute.topicId);
     else void goDashboard();
   });
-  $("#code-answer").addEventListener("input", () => {
-    if (!activeCodeTopic) return;
-    const value = ($("#code-answer") as HTMLTextAreaElement).value;
-    if (value.length <= 20000) localStorage.setItem(codeDraftKey(activeCodeTopic.id), value);
+  const codeAnswer = document.getElementById("code-answer") as HTMLTextAreaElement | null;
+  codeAnswer?.addEventListener("input", handleCodeInput);
+  codeAnswer?.addEventListener("keydown", handleCodeEditorKeydown);
+  codeAnswer?.addEventListener("scroll", () => {
+    const gutter = document.getElementById("code-line-numbers");
+    if (gutter) gutter.scrollTop = codeAnswer.scrollTop;
   });
+  document.getElementById("code-reset-btn")?.addEventListener("click", resetCodeToStarter);
+  document.getElementById("code-copy-btn")?.addEventListener("click", () => void copyCodeToClipboard());
   $("#menu-level-btn").addEventListener("click", openLevelChange);
   $("#level-change-back").addEventListener("click", () => void goDashboard());
   $("#level-change-submit").addEventListener("click", () => void submitLevelChange());
